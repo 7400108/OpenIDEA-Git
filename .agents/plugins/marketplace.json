@@ -1,0 +1,20 @@
+{
+  "name": "openidea-local",
+  "interface": {
+    "displayName": "OpenIDEA · 本地工具"
+  },
+  "plugins": [
+    {
+      "name": "openidea-git",
+      "source": {
+        "source": "local",
+        "path": "./plugins/openidea-git"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
