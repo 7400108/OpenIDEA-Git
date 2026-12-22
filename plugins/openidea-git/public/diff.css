@@ -1,0 +1,170 @@
+.diff-body { container-type:inline-size; overscroll-behavior:contain }
+.df-code {
+  --df-added:#d6f2db;
+  --df-removed:#ffe3e1;
+  --df-positive:#a6dfb3;
+  --df-negative:#ffbaba;
+  --df-green:#176739;
+  --df-red:#a33436;
+  --df-keyword:#0030b3;
+  --df-string:#067d17;
+  --df-annotation:#936a00;
+  --df-number:#1750eb;
+  font:13px/1.75 var(--mono, Consolas, monospace);
+  color:var(--ink);
+  font-variant-ligatures:none;
+  tab-size:4;
+  width:max-content;
+  min-width:100%;
+  padding-bottom:12px;
+}
+.df-code [data-change] {scroll-margin-top:36px}
+.df-cell {
+  display:flex;
+  align-items:stretch;
+  background:var(--paper);
+  white-space:pre;
+  min-height:1.75em;
+}
+.df-gutter {
+  display:flex;
+  position:sticky;
+  left:0;
+  background:inherit;
+  color:var(--muted);
+  flex:none;
+  user-select:none;
+}
+.df-num {
+  text-align:right;
+  min-width:4.6ch;
+  padding:0 .6ch;
+  font-variant-numeric:tabular-nums;
+  font-size:.93em;
+  line-height:1.89;
+}
+.df-num + .df-sign {border-left:1px solid var(--line)}
+.df-sign {text-align:center;width:2.3ch}
+.df-source {padding-inline:1ch;flex:auto}
+.df-add {background:var(--df-added)}
+.df-del {background:var(--df-removed)}
+.df-add .df-gutter {color:var(--df-green)}
+.df-del .df-gutter {color:var(--df-red)}
+.df-code mark {color:inherit;background:var(--df-positive)}
+.df-del mark {background:var(--df-negative)}
+.df-keyword {color:var(--df-keyword)}
+.df-string {color:var(--df-string)}
+.df-annotation {color:var(--df-annotation)}
+.df-comment {color:var(--muted);font-style:italic}
+.df-number {color:var(--df-number)}
+
+/* Each side contributes its longest line plus half a viewport to the
+   common scroll width. Their frozen line numbers meet at the center. */
+.df-pair {display:grid}
+.df-pair > * {
+  grid-area:1 / 1;
+  clip-path:inset(0 calc(100% - 50cqi - var(--df-x,0px)) 0 var(--df-x,0px));
+}
+.df-pair > :first-child {margin-right:50cqi}
+.df-pair > :last-child {margin-left:50cqi}
+.df-pair > :first-child .df-gutter {order:1;left:auto;right:50cqi}
+.df-pair > :last-child .df-gutter {left:50cqi; border-left:1px solid var(--line)}
+.df-pair .df-sign {display:none}
+.df-actions:not(.df-split) .df-gutter, .df-actions .df-pair > :last-child .df-gutter {
+  padding-right:22px;
+}
+.df-action {
+  position:absolute;
+  right:3px;
+  top:2px;
+  height:17px;
+  width:17px;
+  padding:0;
+  background:var(--paper);
+  color:var(--ink);
+  border:1px solid var(--muted);
+  border-radius:3px;
+  font:15px/1 system-ui,sans-serif;
+}
+.df-action:hover:not(:disabled) {color:var(--accent); border-color:currentColor}
+.df-blank {
+  background:repeating-linear-gradient(-45deg,var(--soft) 0 4px,var(--line) 4px 5px);
+}
+.df-wrap .df-code {width:100%}
+.df-wrap .df-pair {grid-template-columns:minmax(0,1fr)}
+.df-wrap .df-cell {white-space:pre-wrap; overflow-wrap:anywhere; min-width:0}
+.df-wrap .df-source {min-width:0}
+.df-wrap .df-pair > * {clip-path:none}
+
+.df-hunk,.df-note,.df-raw {
+  position:sticky;
+  left:0;
+  width:100cqi;
+  max-width:100cqi;
+  font:inherit;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.df-hunk {
+  color:var(--muted);
+  display:flex;
+  justify-content:start;
+  padding:0;
+  gap:0;
+  border:none;
+  border-radius:0;
+  font-size:12px;
+  background:var(--soft);
+}
+.df-hunk:focus-visible {outline-offset:-2px}
+.df-fold {
+  flex:1 1 0;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:2px 12px;
+  overflow:hidden;
+}
+.df-fold span:first-child {flex:none; font-family:system-ui,sans-serif}
+.df-fold span:last-child {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.df-fold::before {
+  content:"";
+  flex:none;
+  height:5px;
+  width:5px;
+  transform:rotate(45deg);
+  border-right:1px solid;
+  border-bottom:1px solid;
+  margin-bottom:3px;
+}
+.df-fold::after {
+  content:"";
+  flex:1 0 24px;
+  height:4px;
+  background:repeating-linear-gradient(-45deg,transparent 0 4px,currentColor 4px 5px);
+  opacity:.5;
+}
+.df-raw {margin:0; padding:10px 14px}
+.df-note,.df-eof {color:var(--muted); font-family:system-ui,sans-serif}
+.df-note {background:var(--soft); padding:10px 14px; border-bottom:1px solid var(--line)}
+.df-eof {margin-left:1em; font-size:11px}
+@media (prefers-color-scheme:dark) {
+  .df-code {
+    --df-added:#1d4032;
+    --df-removed:#502c32;
+    --df-positive:#326248;
+    --df-negative:#783b45;
+    --df-green:#97dbae;
+    --df-red:#ffa69e;
+    --df-keyword:#d99868;
+    --df-string:#a4cd87;
+    --df-annotation:#dbc16e;
+    --df-number:#83b8ee;
+  }
+}
+@container (max-width:500px) {
+  .df-code {font-size:12px}
+  .df-num {min-width:3.7ch; padding-inline:.35ch}
+  .df-source {padding-inline:.6ch}
+}

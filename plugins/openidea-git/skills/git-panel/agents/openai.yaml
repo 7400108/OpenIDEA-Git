@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenIDEA Git"
+  short_description: "在当前项目打开可视化 Git 面板，管理改动、提交、分支和历史"
+  default_prompt: "用 $git-panel 打开当前项目的 Git 面板。"

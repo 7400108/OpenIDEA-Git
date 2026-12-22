@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenIDEA Git</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/diff.css">
+  <link rel="stylesheet" href="/trees.css">
+  <link rel="stylesheet" href="/log.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-tab="history" class="no-project">
+  <div id="titlebar">
+    <b class="git-title">Git</b>
+    <nav aria-label="仓库视图" id="tabs"></nav>
+    <header id="top"></header>
+  </div>
+  <div id="notice" hidden></div>
+  <main>
+    <section id="references" aria-label="分支或标签"></section>
+    <aside id="listing">
+      <div id="tools"></div>
+      <div id="list" class="scroll"><div class="empty">正在读取仓库…</div></div>
+    </aside>
+    <section id="viewer">
+      <button id="back" data-do="back">← 返回列表</button>
+      <div id="intro"></div>
+      <div id="diff"></div>
+    </section>
+    <div class="resize" data-resize="references" role="separator" aria-label="调整分支栏宽度" aria-orientation="vertical" tabindex="0"></div>
+    <div class="resize" data-resize="listing" role="separator" aria-label="调整提交栏宽度" aria-orientation="vertical" tabindex="0"></div>
+    <div class="resize" data-resize="intro" role="separator" aria-label="调整文件栏宽度" aria-orientation="vertical" tabindex="0"></div>
+  </main>
+  <footer id="location"></footer>
+  <div id="branch-menu" role="menu" aria-label="分支操作" hidden></div>
+  <dialog id="full-diff" aria-labelledby="diff-title">
+    <div class="full-title"><b class="cut flex" id="diff-title">文件差异</b><button class="plain" data-do="close-diff" aria-label="关闭差异" title="关闭差异 (Esc)">✕</button></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal" aria-labelledby="question">
+    <form method="dialog">
+      <h2 id="question"></h2>
+      <div id="prompt"></div>
+      <div class="actions"><button value="cancel" type="button" data-do="cancel">取消</button><button value="ok" id="ok" class="primary">确定</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
