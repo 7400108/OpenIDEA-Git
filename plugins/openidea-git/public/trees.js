@@ -4,9 +4,11 @@ const esc = text => String(text ?? '').replace(/[&<>"']/g, ch => ({
 
 const paths = {
   arrow:'M7 5l5 5-5 5',
-  folder:'M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z',
+  folder:'M2 5a2 2 0 0 1 2-2h3l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 7.5h16',
   head:'M1 10h6m6 0h6M7 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
-  branch:'M7 17V7m0 7h3c3 0 4-1.5 4-5M4.5 4.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M11.5 6.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+  branch:'M5 7v6m0 0c0-4 10-1 10-6M2.5 4.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M2.5 15.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M12.5 4.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+  local:'M2 5q0-2 2-2h12q2 0 2 2v7q0 2-2 2H4q-2 0-2-2zM10 14v3m-4 0h8',
+  remote:'M6 16a4.5 4.5 0 0 1-.6-9 5.5 5.5 0 0 1 10.7 1.3A4 4 0 0 1 15 16z',
   tag:'M11 3h5a1 1 0 0 1 1 1v5l-7.8 7.8a1.8 1.8 0 0 1-2.6 0l-3.4-3.4a1.8 1.8 0 0 1 0-2.6zM13.5 6.5h.1',
   star:'M10 2.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z',
   java:'M3 3h12v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM15 3h1.5a2 2 0 0 1 0 4H15M2 17h15',
@@ -42,7 +44,7 @@ const folder = name => ({ name, rank:2, dirs:new Map(), leaves:[], count:0 })
 
 // Keep separate lists for folders and leaves. A commit can replace a file
 // with a directory of the same name and both entries need to stay selectable.
-function group(title, items, leaf, {files=false,local=false,branch=''}={}) {
+function group(title, items, leaf, {files=false,local=false,branch='',icon='folder'}={}) {
   const root=folder(title)
   for (const item of items) {
     const parts=item.path.split('/')
@@ -70,11 +72,11 @@ function group(title, items, leaf, {files=false,local=false,branch=''}={}) {
     const path=local && node===root?'':parent?parent+'/'+name:name
     const rows=children.map(child=>child.dirs ? render(child,depth+1,path) : leaf(child,depth+1)).join('')
     if(depth<0)return rows
-    const count=files ? note(node.count+'<span> 个文件</span>') : ''
+    const count=files ? note(node.count+'<span> 个文件</span>') : node===root?note(node.count):''
     const suffix=local && node===root && branch ? glyph('branch')+note(esc(branch)) : ''
     const menu=local?' aria-haspopup="menu"':''
     const hint=local?(path||name)+'\n右键查看操作':name
-    return `<details open data-path="${esc(path)}"><summary style="--level:${depth}" title="${esc(hint)}"${menu}>${glyph('arrow')}${glyph('folder')}${label(name)}${count}${suffix}</summary>${rows}</details>`
+    return `<details open data-path="${esc(path)}"><summary style="--level:${depth}" title="${esc(hint)}"${menu}>${glyph('arrow')}${glyph(node===root?icon:'folder')}${label(name)}${count}${suffix}</summary>${rows}</details>`
   }
   return render(root,title?0:-1)
 }
@@ -84,8 +86,9 @@ export function refTree(branches, tags=[], scope='all', search='') {
   const matches=name=>name.toLowerCase().includes(query)
   function leaf({name,ref,icon,current}, depth=0) {
     const active=scope===ref
-    return `<button class="gt-leaf${active?' active':''}" data-do="log-ref" data-ref="${esc(ref)}" aria-pressed="${active}" style="--level:${depth}" title="${esc(ref && ref!=='all' ? ref : name)}">`+
-      (icon ? glyph(icon) : '')+label(name)+(current?note('当前'):'')+'</button>'
+    const text=ref===''?'<span class="gt-label">HEAD<span>（当前分支）</span></span>':label(name)
+    return `<button class="gt-leaf${active?' active':''}" data-do="log-ref" data-ref="${esc(ref)}" aria-pressed="${active}" style="--level:${depth}" title="${esc(ref && ref!=='all' ? ref : name)}"${current?' aria-current="true"':''}>`+
+      glyph(icon)+text+(current?note('当前'):'')+'</button>'
   }
   const local=[], remote=[], labels=[]
   for(const branch of branches) {
@@ -94,18 +97,18 @@ export function refTree(branches, tags=[], scope='all', search='') {
     const main=/^(main|master)$/.test(branch.remote ? name.slice(name.indexOf('/')+1) : name)
     const ref=(branch.remote?'refs/remotes/':'refs/heads/')+name
     const list=branch.remote ? remote : local
-    list.push({path:name, ref, current, rank:current?0:main?1:3, icon:current?'tag':main?'star':'branch'})
+    list.push({path:name, ref, current, rank:current?0:main?1:3, icon:main&&!current?'star':'branch'})
   }
   for(const tag of tags) {
     if(matches(tag.name)) labels.push({path:tag.name,ref:'refs/tags/'+tag.name,rank:3,icon:'tag'})
   }
   const head='HEAD（当前分支）', all='全部分支'
   const shortcuts=(matches(head)?leaf({name:head,ref:'',icon:'head'}):'')+
-    (matches(all)?leaf({name:all,ref:'all'}):'')
+    (matches(all)?leaf({name:all,ref:'all',icon:'branch'}):'')
   let html=shortcuts ? `<div class="gt-shortcuts">${shortcuts}</div>` : ''
-  if(local.length)html+=group('本地',local,leaf)
-  if(remote.length)html+=group('远程',remote,leaf)
-  if(labels.length)html+=group('标签',labels,leaf)
+  if(local.length)html+=group('本地',local,leaf,{icon:'local'})
+  if(remote.length)html+=group('远程',remote,leaf,{icon:'remote'})
+  if(labels.length)html+=group('标签',labels,leaf,{icon:'tag'})
   return `<div class="git-tree ref-tree">${html||'<div class="gt-empty">没有匹配的分支或标签</div>'}</div>`
 }
 

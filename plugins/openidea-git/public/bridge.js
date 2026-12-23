@@ -45,7 +45,7 @@ async function initialize() {
   if (window.parent === window) throw new Error('请从 Codex 侧边栏或会话面板打开 OpenIDEA Git。')
   const host = await request('ui/initialize', {
     protocolVersion: '2026-01-26',
-    appInfo: { name: 'OpenIDEA Git', version: '1.1.0-preview.10' },
+    appInfo: { name: 'OpenIDEA Git', version: '1.1.0-preview.11' },
     appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }
   }, 15000)
   if (!host || typeof host !== 'object') throw new Error('Codex 面板初始化响应无效')

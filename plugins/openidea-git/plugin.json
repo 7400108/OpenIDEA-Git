@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "openidea-git",
-  "version": "1.1.0-preview.10",
+  "version": "1.1.0-preview.11",
   "description": "在 Codex 侧栏或会话中按目录提交本地更改、贮藏和恢复改动、查看日志、切换工作分支。",
   "keywords": [
     "git",

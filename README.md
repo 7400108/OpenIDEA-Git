@@ -5,7 +5,7 @@
 ## 在另一台 Windows 电脑上安装
 
 1. 先安装并打开一次支持本地插件和侧栏应用的 Codex 桌面版。保存进行中的工作，从系统托盘彻底退出 Codex。
-2. 只需复制 `OpenIDEA-Git-1.1.0-preview.10-Windows-Setup.exe` 到该电脑，双击并点“安装”。程序按当前用户安装，无需管理员权限。
+2. 只需复制 `OpenIDEA-Git-1.1.0-preview.11-Windows-Setup.exe` 到该电脑，双击并点“安装”。程序按当前用户安装，无需管理员权限。
 3. 打开 Codex，选择本地 Git 项目，点击左侧 **Git**。在面板底部核对当前工作树路径。
 
 安装程序会查找支持 `codex plugin` 的命令行、Node.js 22.13+ 和 Git，也会查找 Codex 自带的运行环境。若缺少组件，请按窗口提示更新 Codex 或安装相应组件后重试。安装包不包含这些运行环境，无需运行 npm、启动网页服务或复制原电脑的 Codex 配置。
@@ -78,7 +78,7 @@ codex plugin list --marketplace openidea-local --json
 
 `F4` 请求 Codex [打开本地文件](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#opening-local-files)，打开的是项目里实际保存的版本，可能与历史提交不同。宿主未提供此接口时可复制文件路径。已删除、当前项目中不存在或位于项目外的文件不会打开。
 
-点击“行未改动”可展开上下文。支持统一或并排显示、自动换行、按单词或整行高亮、忽略空白。文本预览上限为 512 Ki 个字符和 5000 行，过大的文件和二进制文件显示提示。
+点击“行未改动”可展开上下文。支持统一或并排显示、按单词或整行高亮、忽略空白。差异栏宽度小于 720 像素时默认自动换行。手动切换后，当前面板会保留你的选择，窄栏可在“…”中的“差异显示选项”调整。文本预览上限为 512 Ki 个字符和 5000 行，过大的文件和二进制文件显示提示。
 
 点右上角刷新按钮重新读取仓库。面板是插件内置的 MCP App，使用 [OpenAI 侧栏扩展](https://developers.openai.com/plugins/build/extensions#sidebar-apps)。Codex 管理本地 Node.js 子进程，通过标准输入和输出交换数据，无需启动 HTTP 服务或配置端口。
 
@@ -89,5 +89,5 @@ codex plugin list --marketplace openidea-local --json
 ```powershell
 node --test --test-concurrency=4 tests/*.test.mjs
 powershell.exe -NoProfile -File .\packaging\windows\build.ps1
-powershell.exe -NoProfile -File .\packaging\windows\test-install.ps1 -Installer .\dist\OpenIDEA-Git-1.1.0-preview.10-Windows-Setup.exe
+powershell.exe -NoProfile -File .\packaging\windows\test-install.ps1 -Installer .\dist\OpenIDEA-Git-1.1.0-preview.11-Windows-Setup.exe
 ```

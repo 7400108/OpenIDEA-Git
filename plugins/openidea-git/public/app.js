@@ -7,6 +7,8 @@ import { wireLayout } from './layout.js'
 const $ = id => document.getElementById(id)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch])
 const paths = {
+  edits:'M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6 M10 11l8-8a2.12 2.12 0 1 1 3 3l-8 8-4 1z',
+  calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M7 3v4m10-4v4M3 10h18',
   branch:'M6 3v12 M6 15c0-6 12-1 12-8 M3 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   files:'M5 3h9l5 5v13H5z M13 3v6h6 M9 13h6 M9 17h4',
   source:'M13 3h8v8M21 3 10 14M10 5H4v15h15v-6',
@@ -20,8 +22,9 @@ const paths = {
   right:'M9 6l6 6-6 6',expand:'M6 9l6 6 6-6',
   commit:'M2 12h5m10 0h5 M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
   ok:'M4 12l5 5L20 6',close:'M5 5l14 14M5 19L19 5',copy:'M8 8h12v13H8z M15 5V3H3v13h2',
-  folder:'M3 5h7l2 3h9v12H3z',compare:'M4 8h15l-4-4M20 16H5l4 4',
-  panel:'M3 4h18v16H3z M10 4v16', single:'M3 4h18v16H3z', left:'M15 6l-6 6 6 6',
+  folder:'M2.5 6a2 2 0 0 1 2-2h5l2.5 3h7.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z',compare:'M4 8h15l-4-4M20 16H5l4 4',
+  panel:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M12 4v16',
+  single:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M7 9h10M7 14h6', left:'M15 6l-6 6 6 6',
   fit:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',wrap:'M3 5h18M3 11h14a3.5 3.5 0 0 1 0 7h-6m3-3-3 3 3 3M3 18h3',
   fold:'m7 3 5 5 5-5M7 21l5-5 5 5M5 12h14',unfold:'m7 8 5-5 5 5M7 16l5 5 5-5M5 12h14',
   tag:'M3 4h9l9 9-8 8-10-10z M8 8h.1',more:'M5 12h.1m6.9 0h.1m6.9 0h.1',
@@ -39,7 +42,7 @@ const date = iso => new Date(iso).toLocaleString('zh-CN',{year:'numeric',month:'
 const disabled = test => test ? 'disabled' : ''
 let workspace='', manual=false, projectList=[], checking=false
 let pendingRoute, followFrom, state, filter='', scope='', fileFilter='', commits=[], detailFiles=[]
-let refSearch='', logFilters={}, detail, changeIndex=0, wrap=false, flatFiles=false
+let refSearch='', logFilters={}, detail, changeIndex=0, wrap, flatFiles=false
 let whitespace='none', highlightWords=true, fullContext=false, currentFile, previousSplit
 let logIndex=0, split=true, activeDiff, busy=false, toastTimer, viewId=0, diffId=0, queryId=0, delay
 let tab='history', localFilter='', stashHash=''
@@ -82,10 +85,13 @@ function projectPicker() {
 const modeLabel=()=>manual?'固定项目':followFrom!==undefined?'当前目录 · 跟随切换':'跟随 Codex'
 function header() {
   const s=state
-  $('tabs').innerHTML=[['changes','本地更改',s?.changedCount],['stashes','贮藏',s?.stashes?.length],['history','日志']]
-    .map(([key,label,count])=>btn(key,label+(count?`<span class="count">${count}</span>`:''),'',
+  $('tabs').innerHTML=[['changes','本地更改','edits',s?.changedCount],['stashes','贮藏','stash',s?.stashes?.length],['history','日志','history']]
+    .map(([key,label,glyph,count])=>btn(key,label+(count?`<span class="count">${count}</span>`:''),glyph,
       tab===key?'active':'',(!s?'disabled ':'')+(tab===key?'aria-current="page"':''))).join('')
-  $('location').innerHTML=`<span class="badge">${modeLabel()}</span><span class="cut" title="${esc(s?.root || workspace)}">${esc(s?.root || workspace || '未选择本地项目')}</span>`
+  const folder=s?.root||workspace
+  $('location').innerHTML=`<span class="follow">${modeLabel()}</span>
+    <span class="cut flex" title="${esc(folder)}">${esc(folder||'未选择本地项目')}</span>
+    ${s?'<span class="key-tips"><kbd>Ctrl D</kbd> 对比文件 <kbd>F4</kbd> 打开文件 <kbd>F7</kbd> 下一处差异</span>':''}`
   if (!s) {
     document.title='Git'
     $('top').innerHTML=`${projectPicker()}<span class="flex"></span>${square('refresh','刷新项目','refresh')}`
@@ -119,14 +125,14 @@ function scopeName(){
   return scope.replace(/^refs\/(heads|remotes|tags)\//,'')
 }
 function refPanel(){
-  $('references').innerHTML=`<div class="rail">
-    ${square('ref-drawer','隐藏分支树','left')}
+  $('references').innerHTML=`<div class="ref-search"><label class="search">${icon('search')}<input id="ref-search" type="search" aria-label="分支或标签" placeholder="分支或标签" maxlength="512" value="${esc(refSearch)}"></label>
+    ${square('ref-drawer','隐藏分支树','left')}</div>
+    <div class="scroll" id="ref-tree"></div>
+    <div class="rail">
     ${square('switch-selected','切换到选中的分支','branch',disabled(!scopeBranch()||scopeBranch().current))}
     ${square('to-head','显示当前分支的提交','commit')}
     ${square('refresh','刷新分支和提交','refresh')}
-    ${treeToggle(true,'分支树','refs')}${treeToggle(false,'分支树','refs')}</div>
-    <div class="ref-content"><div class="ref-search"><label class="search">${icon('search')}<input id="ref-search" type="search" aria-label="分支或标签" placeholder="分支或标签" maxlength="512" value="${esc(refSearch)}"></label></div>
-    <div class="scroll" id="ref-tree"></div></div>`
+    <span class="flex"></span>${treeToggle(true,'分支树','refs')}${treeToggle(false,'分支树','refs')}</div>`
   renderRefs()
 }
 function logTools(){
@@ -138,7 +144,7 @@ function logTools(){
     ${square('ref-drawer','显示分支树','panel')}
     <div class="query">${searchBox('文本或哈希')}${toggle('regex','正则表达式','.*',regex)}${toggle('case','区分大小写','Cc',icase===false)}</div>
     <div class="scope ${scope==='all'?'':'chosen'}">
-    ${btn('scope-select',`<span class="cut">${scope.startsWith('refs/tags/')?'标签':'分支'} · ${esc(ref)}</span>`,'','plain',`title="${esc(ref)}" aria-label="筛选分支或标签"`)}
+    ${btn('scope-select',`<span class="cut">${esc(ref)}</span>`,scope.startsWith('refs/tags/')?'tag':'branch','plain',`title="${esc(ref)}" aria-label="筛选分支或标签"`)}
     ${scope==='all'?'':square('clear-scope','查看全部分支','close')}</div>
     ${chip('author','用户',author)}${chip('date','日期',[since,until].filter(Boolean).join(' – '))}${chip('path','路径',fileFilter)}
     ${square('log-filters','用户、日期和路径筛选','filter',`aria-pressed="${!!(author||since||until||fileFilter)}"`)}
@@ -189,7 +195,16 @@ async function openDiff(f,hash,retainIndex=false) {
     if(retainIndex||fullContext)moveChange(0)
   } catch(e) { if(id===diffId) $('diff').innerHTML=empty('无法预览文件',e.message) }
 }
+// Follow pane width until the user explicitly changes wrapping.
+const wrapLines=()=>wrap??($('diff').clientWidth<720)
+new ResizeObserver(()=>{
+  if(wrap!==undefined||!activeDiff)return
+  const pane=$('diff'), on=wrapLines()
+  pane.querySelector('.diff-body')?.classList.toggle('df-wrap',on)
+  pane.querySelector('[data-do=wrap]')?.setAttribute('aria-pressed',String(on))
+}).observe($('diff'))
 function drawDiff() {
+  const wrapped=wrapLines()
   const {f,hash,response,oldPath}=activeDiff
   const hunkAction=tab==='changes'&&response.patchId?(f.staged?'unstage':'stage'):''
   const {html,added,removed,count}=renderDiff(response,split,highlightWords,hunkAction)
@@ -213,21 +228,21 @@ function drawDiff() {
       ${opts([['work','未暂存'],['index','已暂存']],f.staged?'index':'work')}</select>`:''}
     ${nav('prev-change','上一处差异','up',!count||!changeIndex)}${nav('next-change','下一处差异','down',!count||changeIndex>=count-1)}
     ${$('full-diff').open?fileButtons:''}
-    <i></i>${option('split','并排对比','panel',split)}${option('unified','统一对比','single',!split)}
+    <i></i><div class="diff-modes" role="group" aria-label="对比方式">${option('split','并排对比','panel',split)}${option('unified','统一对比','single',!split)}</div>
     <select id="whitespace" aria-label="空白处理" title="空白处理">${opts([['none','不忽略'],['space','忽略空白数'],['all','忽略所有空白'],['eol','忽略行尾空白']],whitespace)}</select>
     <select id="words" aria-label="高亮方式" title="高亮方式">${opts([['word','高亮单词'],['line','高亮行']],highlightWords?'word':'line')}</select>
     ${option('context',fullContext?'折叠未改动行':'展开未改动行',fullContext?'fold':'unfold',fullContext)}
-    ${option('wrap','自动换行','wrap',wrap)}
+    ${option('wrap','自动换行','wrap',wrapped)}
     ${btn('open-source','<span>打开项目文件</span><kbd>F4</kbd>','source','plain','title="打开项目文件 (F4)" aria-label="打开项目文件 (F4)" aria-keyshortcuts="F4"')}
     ${square('file-history','查看文件历史','history')}
     <span class="flex"></span>
     <span class="diff-stats"><code class="green">+${added}</code> <code class="red">−${removed}</code></span>
-    <small id="diff-count" aria-live="polite">${count?`第 ${changeIndex+1} 处差异，共 ${count} 处`:'无文本差异'}</small>
+    <small id="diff-count" aria-live="polite">${count?`${changeIndex+1} / ${count} 处差异`:'无文本差异'}</small>
     ${square('diff-options','差异显示选项','more')}
     ${square('zoom-diff',($('full-diff').open?'还原差异':'放大差异')+' (Ctrl+D)','fit','aria-keyshortcuts="Control+D"')}
     </div>
     <div class="revisions ${split?'two':''}">${split?title(left,oldPath||f.path,response.leftEol):''}${title(right,f.path,response.rightEol)}</div>
-    <div class="diff-body ${wrap?'df-wrap':''}">${html}</div>`
+    <div class="diff-body ${wrapped?'df-wrap':''}">${html}</div>`
 }
 let openingFile=false
 async function openSource(){
@@ -296,7 +311,7 @@ function moveChange(step){
   if(!rows.length)return
   changeIndex=Math.min(rows.length-1,Math.max(0,changeIndex+step))
   rows[changeIndex].scrollIntoView({block:'center',inline:'nearest'})
-  $('diff-count').textContent=`第 ${changeIndex+1} 处差异，共 ${rows.length} 处`
+  $('diff-count').textContent=`${changeIndex+1} / ${rows.length} 处差异`
   $('diff').querySelector('[data-do="prev-change"]').disabled=!changeIndex
   $('diff').querySelector('[data-do="next-change"]').disabled=changeIndex===rows.length-1
 }
@@ -310,14 +325,16 @@ function commitInfo(d){
   const first=tab==='stashes'?0:Math.max(0,d.files.findIndex(f=>f.path===fileFilter||f.oldPath===fileFilter))
   $('intro').innerHTML=`<div class="file-tools">
     ${square('flat-files',flatFiles?'按目录显示':'平铺文件',flatFiles?'tree':'list')}
-    ${square('copy','复制提交 ID','copy',`data-hash="${d.hash}"`)}
     <span class="cut flex">${d.files.length} 个文件</span>
     ${treeToggle(true,'目录','files')+treeToggle(false,'目录','files')}
     </div><div class="scroll" id="file-tree"></div>
     <section id="commit-info"><strong class="desc">${esc(d.message||'（无提交说明）')}</strong>
-      <div>${btn('copy',short(d.hash),'','hash plain',`data-hash="${d.hash}" title="复制提交 ID"`)} ${esc(d.author)} ${d.email?'&lt;'+esc(d.email)+'&gt;':''}</div>
-      <div>${esc(date(d.date))}</div>
-      ${tab==='stashes'?`<div>${esc(d.ref)}</div>`:d.parents?.length?`<div>父提交 ${d.parents.map(p=>btn('find-parent',short(p),'','hash plain',`data-hash="${p}"`)).join(' ')}</div>`:''}</section>`
+      <div class="byline"><span class="avatar" aria-hidden="true">${esc(Array.from(d.author||'?')[0].toUpperCase())}</span>
+        <div class="flex"><div class="cut" title="${esc(d.author)}">${esc(d.author)}</div>${d.email?`<div class="cut muted" title="${esc(d.email)}">${esc(d.email)}</div>`:''}</div>
+      </div>
+      <div class="commit-time">${icon('calendar')}${esc(date(d.date))}</div>
+      <div class="commit-refs">${btn('copy',short(d.hash)+icon('copy'),'','hash plain',`data-hash="${d.hash}" title="复制提交 ID"`)}
+      ${tab==='stashes'?esc(d.ref):d.parents?.length?`<span>父提交</span>${d.parents.map(p=>btn('find-parent',short(p),'','hash plain',`data-hash="${p}" title="查看父提交"`)).join(' ')}`:''}</div></section>`
   showFiles(first)
   for(const action of $('intro').querySelectorAll('[data-do^="files-"]'))action.hidden=flatFiles
   if(!d.files.length)$('diff').innerHTML=empty('没有文件改动')
@@ -357,7 +374,7 @@ async function historyList(more=false) {
   }
   if(q!==queryId)return
   commits.push(...page)
-  const graph=lanes(commits,32)
+  const graph=lanes(commits,37)
   const scroll=more?list.scrollTop:0
   list.innerHTML=commits.map((c,i)=>{
     const ref=c.refs?.replace('HEAD -> ','')
@@ -395,7 +412,7 @@ function showStashes(){
   $('list').innerHTML=items.map((s,i)=>`<div class="item ${i===index?'active':''}">${btn('stash-detail',
     `<span class="stack"><span class="cut">${esc(s.subject||s.ref)}</span>
       <span class="cut muted">${esc(s.ref)} · ${esc(logDate(s.date))}</span></span>`,
-    'files','entry',`data-i="${i}" title="${esc(s.subject)}\n右键查看贮藏操作" aria-haspopup="menu"`)}
+    'stash','entry',`data-i="${i}" title="${esc(s.subject)}\n右键查看贮藏操作" aria-haspopup="menu"`)}
     ${square('stash-menu',s.ref+' 的贮藏操作','more','aria-haspopup="menu"')}</div>`).join('')||empty('暂无贮藏','这里显示当前仓库的 Git stash 记录。')
   if(items.length)return showStash(items[index])
   $('diff').innerHTML=empty('没有可预览的贮藏')
@@ -820,14 +837,15 @@ async function filterDialog(key) {
   return historyList()
 }
 async function diffOptions(){
+  const wrapped=wrapLines()
   const field=(id,title,on)=>`<label><input type="checkbox" name="${id}" ${on?'checked':''}> ${title}</label>`
   const form=await modal('差异显示选项',`<label>空白处理<select name="spaces">${$('whitespace').innerHTML}</select></label>`+
-    field('words','高亮单词',highlightWords)+field('wrap','自动换行',wrap)+field('full','显示未改动行',fullContext),'应用')
+    field('words','高亮单词',highlightWords)+field('wrap','自动换行',wrapped)+field('full','显示未改动行',fullContext),'应用')
   if(!form)return
   whitespace=form.spaces
   highlightWords=!!form.words
   fullContext=!!form.full
-  wrap=!!form.wrap
+  if(!!form.wrap!==wrapped)wrap=!!form.wrap
   return openDiff(activeDiff.f,activeDiff.hash,true)
 }
 function jumpToCommit(hash){
@@ -923,7 +941,7 @@ async function click(b) {
     case 'next-change':return moveChange(1)
     case 'prev-file':return changeFile(-1)
     case 'next-file':return changeFile(1)
-    case 'wrap':wrap=!wrap;redrawDiff();return
+    case 'wrap':wrap=!wrapLines();redrawDiff();return
     case 'context':
       fullContext=!fullContext
       return openDiff(activeDiff.f,activeDiff.hash,true)

@@ -9,14 +9,14 @@ import { status, history, detail, diff, source, stashDetail, stashDiff } from '.
 import { action } from './lib/actions.mjs'
 import { pathActions, pathGroups } from './lib/selection.mjs'
 
-const uri = 'ui://openidea-git/panel-v10.html'
-const threadUri = 'ui://openidea-git/thread-v7.html'
+const uri = 'ui://openidea-git/panel-v11.html'
+const threadUri = 'ui://openidea-git/thread-v8.html'
 // Desktop can restore a tab using the resource URL saved before an upgrade.
-const threadUris = new Set([threadUri,...[1,2,3,4,5,6].map(v=>`ui://openidea-git/thread-v${v}.html`)])
-const supportedUris = new Set([uri,...threadUris,...[2,3,4,5,6,7,8,9].map(v=>`ui://openidea-git/panel-v${v}.html`)])
+const threadUris = new Set([threadUri,...[1,2,3,4,5,6,7].map(v=>`ui://openidea-git/thread-v${v}.html`)])
+const supportedUris = new Set([uri,...threadUris,...[2,3,4,5,6,7,8,9,10].map(v=>`ui://openidea-git/panel-v${v}.html`)])
 const mimeType = 'text/html;profile=mcp-app'
 const icons = [{src: 'data:image/svg+xml;base64,' + await readFile(new URL('./.codex-plugin/icon.svg', import.meta.url), 'base64'), mimeType: 'image/svg+xml'}]
-const info = {name:'openidea-git', title:'Git', version:'1.1.0-preview.10', icons}
+const info = {name:'openidea-git', title:'Git', version:'1.1.0-preview.11', icons}
 const capabilities = {tools:{}, resources:{}}
 const readOps = new Map([['history',history], ['detail',detail], ['diff',diff], ['source',source],
   ['stashDetail',stashDetail], ['stashDiff',stashDiff]])

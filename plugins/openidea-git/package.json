@@ -2,7 +2,7 @@
   "name": "openidea-git",
   "private": true,
   "type": "module",
-  "version": "1.1.0-preview.10",
+  "version": "1.1.0-preview.11",
   "engines": {
     "node": ">=22.13"
   }

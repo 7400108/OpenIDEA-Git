@@ -1,103 +1,142 @@
 .git-tree {
   container:git-tree / inline-size;
-  padding:3px 9px 6px 15px;
-  font-size:14px;
-  line-height:20px;
+  --row:29px;
+  --offset:0px;
+  padding:5px 6px 9px;
+  font-size:13px;
+  line-height:19px;
   color:var(--ink);
   min-width:0;
 }
 .git-tree :is(summary,.gt-leaf) {
-  --step:22.5px;
-  --indent:min(calc(var(--level) * var(--step)),max(0px,100% - 128px));
+  --step:18px;
+  --arrow:14px;
+  --gap:6px;
+  --depth:calc(var(--offset) + var(--level) * var(--step));
+  --limit:max(2 * var(--step),100% - 144px);
+  --indent:calc(4px + min(var(--depth),var(--limit)));
   display:flex;
-  gap:8px;
+  gap:var(--gap);
   align-items:center;
   justify-content:flex-start;
   width:100%;
   min-width:0;
-  height:30px;
-  padding:0 7px 0 calc(var(--indent) + 25px);
+  height:var(--row);
+  padding:0 8px 0 calc(var(--indent) + var(--arrow) + var(--gap));
   color:inherit;
   background:transparent;
   border:none;
-  border-radius:5px;
+  border-radius:7px;
   white-space:nowrap;
   text-align:left;
   font:inherit;
   cursor:pointer;
   user-select:none;
 }
-.git-tree summary:first-child {list-style:none;padding-left:calc(var(--indent) + 2px)}
+.git-tree details {position:relative}
+.git-tree summary:first-child {list-style:none;padding-left:var(--indent)}
 .git-tree summary::-webkit-details-marker {display:none}
+.git-tree details[open] > summary::before {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  left:calc(var(--indent) + var(--arrow) / 2);
+  top:var(--row);
+  bottom:calc(var(--row) / 2);
+  /* Stop the guide before indentation flattens in a narrow column. */
+  width:clamp(0px,var(--limit) - var(--depth) - 7px,1px);
+  background:var(--line);
+}
 .git-tree :is(summary,.gt-leaf) > * {pointer-events:none}
 .git-tree :is(summary,.gt-leaf):hover {background:var(--hover)}
-.git-tree :is(summary,.gt-leaf):focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.git-tree :is(summary,.gt-leaf):focus-visible {outline:1px solid var(--accent);outline-offset:-1px}
 .git-tree .gt-leaf.active {background:var(--active)}
-.git-tree.ref-tree .gt-leaf.active:not(:focus) {background:var(--hover)}
+.git-tree > details > summary .gt-label {font-weight:600}
 .git-tree .gt-label {overflow:hidden;text-overflow:ellipsis;min-width:0}
 .git-tree .gt-note {
-  font-size:13px;
+  font-size:11.5px;
+  font-variant-numeric:tabular-nums;
   color:var(--muted);
   overflow:hidden;
   text-overflow:ellipsis;
   flex:none;
   max-width:43%;
 }
-.git-tree svg {flex:none;width:20px;height:20px;color:var(--muted)}
-.git-tree .gt-arrow {width:15px;height:15px;stroke-width:1.55}
+.git-tree svg {flex:none;width:17px;height:17px;color:var(--muted);stroke-width:1.5}
+.git-tree .gt-arrow {width:var(--arrow);height:var(--arrow);stroke-width:1.8}
 .git-tree details[open] > summary .gt-arrow {transform:rotate(90deg)}
-.git-tree .gt-folder {fill:currentColor;fill-opacity:.13}
-.git-tree .gt-tag,.git-tree .gt-java {color:#f58130}
-.git-tree .gt-star {color:#ffac11;fill:currentColor}
-.git-tree .gt-code {color:#ef7418}
-.git-tree .gt-css {stroke:var(--paper);fill:#5486ff;width:20px;height:22px}
-.git-tree .gt-jsx,.git-tree.local-tree :is([data-path="src"],[data-path$="/src"]) > summary .gt-folder {color:var(--blue)}
-.git-tree .gt-package {color:var(--accent)}
-.git-tree .gt-lock {color:var(--amber)}
+.git-tree .gt-folder {fill:currentColor;fill-opacity:.12;stroke-width:1.35}
+.git-tree .gt-star {color:#e2a02f;fill:currentColor}
+.git-tree :is(.gt-code,.gt-java,.gt-lock) {color:var(--amber)}
+.git-tree .gt-css {stroke:white;fill:#497de3;height:19px}
+.git-tree .gt-jsx {color:var(--blue);stroke-width:1.25}
+.git-tree .gt-package,.file-tree > details > summary .gt-folder {color:var(--accent)}
 .git-tree :is(.gt-js,.gt-ts,.gt-json) {
   flex:none;
   width:15px;
   height:15px;
-  margin:0 2.5px;
-  border-radius:3px;
-  background:#ffb019;
-  font:600 10px/15px var(--mono);
-  color:#362300;
+  margin:0 1px;
+  border-radius:4px;
+  background:#f4c453;
+  font:700 10px/15px var(--mono);
+  color:#402e04;
   text-align:center;
 }
-.git-tree .gt-ts {color:white;background:#3178c6}
+.git-tree .gt-ts {color:white;background:#397ac1}
 .git-tree .gt-json {font-size:14px;color:var(--accent);background:none}
-.git-tree .gt-shortcuts {display:flex;align-items:center;gap:4px}
-.git-tree .gt-shortcuts .gt-leaf {flex:1;width:auto}
-.git-tree .gt-shortcuts [data-ref=all] {
+.git-tree .gt-shortcuts {display:flex;gap:3px;margin:1px 0 6px;padding:2px;border-radius:8px;background:var(--soft)}
+.git-tree .gt-shortcuts .gt-leaf {flex:1 0 auto;width:auto;justify-content:center;padding-inline:5px;font-size:12px;height:26px}
+.git-tree .gt-shortcuts .gt-leaf:only-child {justify-content:flex-start}
+.ref-tree > details + details {margin-top:5px}
+.ref-tree > details > summary .gt-note {margin-left:auto}
+.ref-tree .gt-leaf[aria-current] .gt-branch {color:var(--accent)}
+.ref-tree .gt-leaf.active,.ref-tree .gt-leaf.active svg {color:var(--accent);font-weight:600}
+.ref-tree .gt-leaf .gt-note {
+  font-size:11px;
+  line-height:18px;
+  border-radius:5px;
+  padding-inline:5px;
+  color:var(--accent);
+  background:var(--active);
   margin-left:auto;
-  flex:0 0 auto;
-  padding-inline:8px;
-  font-size:13px;
-  color:var(--muted);
 }
-.git-tree .gt-shortcuts [data-ref=all].active {color:var(--accent);background:var(--active)}
+.ref-tree .gt-leaf.active .gt-note {background:var(--edge)}
 .git-tree .gt-empty {color:var(--muted);padding:10px 0;text-align:center}
 .git-tree [data-status=M] {color:var(--blue)}
 .git-tree :is([data-status=A],[data-status=C],[data-status="?"]) {color:var(--accent)}
 .git-tree [data-status=R] {color:var(--amber)}
 .git-tree :is([data-status=D],[data-status=U]) {color:var(--red)}
 .git-tree [data-status=D] .gt-label {text-decoration:line-through}
-.git-tree.local-tree {padding:0 8px 0 5px}
-.git-tree.local-tree :is(.gt-leaf,summary) {
-  --indent:min(calc((var(--level) + 1) * var(--step)),max(0px,100% - 158px));
-  gap:6px;
-}
-.git-tree.local-tree summary {padding-left:calc(var(--indent) + 4px)}
-.git-tree.local-tree summary .gt-note {max-width:36%;margin-left:-1px;font-variant-numeric:tabular-nums}
+.git-tree.local-tree {--offset:16px;padding-block:0 6px}
+.git-tree.local-tree summary .gt-note {max-width:32%}
 .git-tree.local-tree [data-status="?"] {color:var(--red)}
 .git-tree .gt-stage {flex:none;margin-left:auto;font-size:11px;color:var(--accent)}
 .git-tree .gt-stage[data-work] {color:var(--amber)}
 .git-tree [data-status=U] .gt-stage {color:var(--red)}
-@container git-tree (max-width:255px) {
-  .git-tree :is(summary,.gt-leaf) {--step:12px;gap:5px;font-size:13px}
-  .git-tree .gt-note > span {display:none}
-  .git-tree .gt-shortcuts {display:block}
-  .git-tree .gt-shortcuts .gt-leaf {width:100%}
-  .git-tree .gt-shortcuts [data-ref=all] {padding-left:50px}
+@container git-tree (max-width:254px) {
+  .git-tree :is(summary,.gt-leaf) {--step:14px;--arrow:12px;--gap:5px;--offset:0px;padding-right:5px}
+  .git-tree .gt-note > span,.git-tree .gt-shortcuts .gt-label > span {display:none}
+}
+@container git-tree (max-width:188px) {
+  .git-tree :is(summary,.gt-leaf) {--step:11px;--gap:4px}
+  .git-tree .gt-shortcuts svg {display:none}
+  .git-tree .gt-shortcuts .gt-leaf {padding-inline:2px;font-size:11.5px}
+  .ref-tree .gt-leaf .gt-note {padding-inline:3px}
+}
+@container git-tree (max-width:162px) {
+  .local-tree .gt-leaf:has(.gt-stage),.ref-tree .gt-leaf[aria-current] {
+    display:grid;
+    grid-template-columns:17px minmax(0,1fr);
+    grid-template-rows:17px 15px;
+    row-gap:0;
+    height:38px;
+    align-content:center;
+  }
+  .local-tree .gt-stage,.ref-tree .gt-leaf[aria-current] .gt-note {
+    grid-column:2;
+    margin-left:0;
+    padding:0;
+    max-width:none;
+    background:none;
+  }
 }
