@@ -1,8 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <rect width="40" height="40" rx="11" fill="#117666"/>
-  <g fill="none" stroke="#fff" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M13 12v15m0-2c0-7 14-2 14-11"/>
-    <circle cx="13" cy="10" r="3"/><circle cx="13" cy="30" r="3"/>
-    <circle cx="27" cy="11" r="3" fill="#a6ffca" stroke="#a6ffca"/>
+  <defs>
+    <linearGradient id="tile" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#58d5ff"/><stop offset=".5" stop-color="#148cff"/><stop offset="1" stop-color="#3356e8"/>
+    </linearGradient>
+    <linearGradient id="light" x2=".3" y2="1">
+      <stop stop-color="white" stop-opacity=".7"/><stop offset=".68" stop-color="white" stop-opacity=".05"/>
+    </linearGradient>
+  </defs>
+  <rect width="39" height="39" x=".5" y=".5" rx="11.5" fill="url(#tile)" stroke="url(#light)"/>
+  <path d="M2 14C5 1 16 2 27 2c4 0 7 1 9 5C23 6 19 23 2 22Z" fill="white" opacity=".13"/>
+  <g fill="none" stroke="#fff" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M13 13v13m0-1c0-7 14-2 14-11"/>
+    <circle cx="13" cy="10" r="3.25"/><circle cx="13" cy="30" r="3.25"/>
+    <circle cx="27" cy="11" r="3.25" fill="#b5faff" stroke="#dfffff"/>
   </g>
 </svg>

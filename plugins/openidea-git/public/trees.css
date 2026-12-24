@@ -1,8 +1,8 @@
 .git-tree {
   container:git-tree / inline-size;
-  --row:29px;
+  --row:32px;
   --offset:0px;
-  padding:5px 6px 9px;
+  padding:7px 7px 10px;
   font-size:13px;
   line-height:19px;
   color:var(--ink);
@@ -26,7 +26,7 @@
   color:inherit;
   background:transparent;
   border:none;
-  border-radius:7px;
+  border-radius:10px;
   white-space:nowrap;
   text-align:left;
   font:inherit;
@@ -65,29 +65,42 @@
 .git-tree svg {flex:none;width:17px;height:17px;color:var(--muted);stroke-width:1.5}
 .git-tree .gt-arrow {width:var(--arrow);height:var(--arrow);stroke-width:1.8}
 .git-tree details[open] > summary .gt-arrow {transform:rotate(90deg)}
-.git-tree .gt-folder {fill:currentColor;fill-opacity:.12;stroke-width:1.35}
-.git-tree .gt-star {color:#e2a02f;fill:currentColor}
-.git-tree :is(.gt-code,.gt-java,.gt-lock) {color:var(--amber)}
+.git-tree .gt-folder {width:18px;height:18px;color:#328ee0;filter:drop-shadow(0 1px 1px #1562ab20)}
+.git-tree .gt-folder .folder-front {fill:#66bbf8;stroke:#1886da55;stroke-width:.65}
+.git-tree details[open]>summary .folder-front {fill:#64c7ff;transform:translateY(1px)}
+.git-tree .gt-branch {color:var(--faint)}
+.git-tree .gt-tag {color:#ab73ed;fill:#a576dd19}
+.git-tree .gt-arrow {color:var(--faint);stroke-width:1.9}
+.git-tree .gt-image {color:#9562db;fill:#ab89fc22}
+.git-tree .gt-data {color:#db8934;fill:#ffa13b20}
+.git-tree .gt-config {color:var(--muted)}
+.git-tree svg:is(.gt-local,.gt-remote) {color:var(--accent)}
+.git-tree .gt-java {color:#ea7641}
+.git-tree .gt-star {color:#eea525;fill:currentColor}
+.git-tree :is(.gt-code,.gt-lock) {color:var(--amber)}
 .git-tree .gt-css {stroke:white;fill:#497de3;height:19px}
 .git-tree .gt-jsx {color:var(--blue);stroke-width:1.25}
-.git-tree .gt-package,.file-tree > details > summary .gt-folder {color:var(--accent)}
-.git-tree :is(.gt-js,.gt-ts,.gt-json) {
-  flex:none;
-  width:15px;
-  height:15px;
-  margin:0 1px;
-  border-radius:4px;
-  background:#f4c453;
-  font:700 10px/15px var(--mono);
-  color:#402e04;
-  text-align:center;
-}
-.git-tree .gt-ts {color:white;background:#397ac1}
-.git-tree .gt-json {font-size:14px;color:var(--accent);background:none}
-.git-tree .gt-shortcuts {display:flex;gap:3px;margin:1px 0 6px;padding:2px;border-radius:8px;background:var(--soft)}
-.git-tree .gt-shortcuts .gt-leaf {flex:1 0 auto;width:auto;justify-content:center;padding-inline:5px;font-size:12px;height:26px}
+.git-tree .gt-package {color:var(--green)}
+.git-tree :is(.gt-js,.gt-ts,.gt-json,.gt-lang) {flex:none;width:16px;height:16px;margin:0 1px;border-radius:4px;font:700 10px/16px var(--mono);text-align:center}
+.git-tree :is(.gt-js,.gt-ts,.gt-lang) {box-shadow:inset 0 1px 1px #ffffff40,0 1px 2px #14265b1f}
+.git-tree .gt-lang {color:white;background:#6c83a3}
+.git-tree .gt-kt {background:linear-gradient(140deg,#7654ff,#e742b4)}
+.git-tree .gt-md {background:#667795}
+.git-tree .gt-vue {background:#16a27b}
+.git-tree .gt-py {background:linear-gradient(155deg,#438acc 70%,#fbc333 71%)}
+.git-tree .gt-rs,.git-tree .gt-swift {background:#ec6b3a}
+.git-tree .gt-go,.git-tree .gt-dart {background:#139fcf}
+.git-tree .gt-js {background:#ffcf47;color:#402e04}
+.git-tree .gt-ts {color:white;background:linear-gradient(155deg,#49a9ff,#1470d5)}
+.git-tree .gt-json {font-size:14px;color:var(--amber);background:none}
+.git-tree .gt-shortcuts {display:flex;gap:2px;margin:1px 0 10px;padding:3px;border-radius:13px;background:var(--field);box-shadow:inset 0 1px 2px #1129630c}
+.git-tree .gt-shortcuts .gt-leaf {flex:1 0 auto;width:auto;justify-content:center;padding-inline:5px;font-size:12px;height:28px}
 .git-tree .gt-shortcuts .gt-leaf:only-child {justify-content:flex-start}
-.ref-tree > details + details {margin-top:5px}
+.ref-tree .gt-shortcuts .gt-leaf.active {background:var(--glass-high);box-shadow:var(--raised)}
+.ref-tree>details+details {margin-top:10px;padding-top:6px;border-top:1px solid var(--line)}
+.ref-tree>details>summary {color:var(--muted);font-size:12px}
+.ref-tree>details>summary .gt-note {padding:0 6px;background:var(--field);border-radius:7px;line-height:18px}
+.ref-tree .gt-leaf[aria-current] .gt-label {font-weight:600}
 .ref-tree > details > summary .gt-note {margin-left:auto}
 .ref-tree .gt-leaf[aria-current] .gt-branch {color:var(--accent)}
 .ref-tree .gt-leaf.active,.ref-tree .gt-leaf.active svg {color:var(--accent);font-weight:600}
@@ -101,12 +114,14 @@
   margin-left:auto;
 }
 .ref-tree .gt-leaf.active .gt-note {background:var(--edge)}
-.gt-tracked {display:flex;align-items:center;border-radius:7px;position:relative}
+.gt-tracked {display:flex;align-items:center;border-radius:10px;position:relative;padding-right:4px}
+.git-tree .gt-tracked>.gt-leaf:is(.active,:hover) {background:transparent}
+.gt-tracked .gt-sync {margin-left:auto}
 .gt-tracked:has(.gt-leaf:hover) {background:var(--hover)}
 .gt-tracked:has(.gt-leaf.active) {background:var(--active)}
 .git-tree .gt-tracked .gt-leaf {width:auto;flex:0 1 auto;--limit:max(var(--step),100% - 196px);padding-right:3px}
 .gt-tracked .gt-leaf::after {content:"";position:absolute;inset:0}
-.gt-sync {display:flex;align-items:center;gap:1px;flex:none;position:relative}
+.gt-sync {display:flex;align-items:center;gap:3px;flex:none;position:relative}
 .gt-sync > * {
   font:500 12px/22px "Segoe UI",system-ui,sans-serif;
   font-variant-numeric:tabular-nums;
@@ -117,7 +132,8 @@
   background:transparent;
 }
 .gt-sync .gt-missing {color:var(--amber);font-size:11px}
-.gt-sync .gt-pull {display:block;min-width:26px}
+.gt-sync .gt-pull {display:block;min-width:26px;background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.gt-sync .gt-ahead {background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)}
 .gt-sync :is(.gt-pull,.gt-ahead)::first-letter {font-size:14px;font-weight:600;margin-right:2px}
 .gt-sync .gt-pull:hover:not(:disabled) {background:color-mix(in srgb,var(--blue) 13%,transparent)}
 @container git-tree (max-width:215px) {
@@ -129,16 +145,27 @@
   .gt-tracked .gt-sync > * {padding-inline:1px}
 }
 .git-tree .gt-empty {color:var(--muted);padding:10px 0;text-align:center}
-.git-tree [data-status=M] {color:var(--blue)}
-.git-tree :is([data-status=A],[data-status=C],[data-status="?"]) {color:var(--accent)}
-.git-tree [data-status=R] {color:var(--amber)}
-.git-tree :is([data-status=D],[data-status=U]) {color:var(--red)}
+.git-tree [data-status] {--status:var(--blue)}
+.git-tree :is([data-status=A],[data-status=C]) {--status:var(--green)}
+.git-tree [data-status=R] {--status:var(--amber)}
+.git-tree :is([data-status=D],[data-status=U]) {--status:var(--red);color:var(--red)}
+.git-tree [data-status="?"] {--status:var(--amber)}
+.file-tree .gt-leaf[data-status]::after {
+  content:attr(data-status);margin-left:auto;text-align:center;flex:none;
+  width:17px;border-radius:5px;font:600 11px/17px var(--mono);
+  color:var(--status);background:color-mix(in srgb,var(--status) 11%,transparent)
+}
+.file-tree .gt-leaf:has(.gt-stage)::after {display:none}
+.file-tree .gt-leaf.active {background:var(--selection);box-shadow:inset 0 1px #ffffff2e,0 2px 5px #0e61c722;color:white}
+.file-tree .gt-leaf.active::after,.file-tree .gt-leaf.active .gt-stage {color:white;background:#ffffff24}
+.file-tree .gt-leaf.active :is(svg,.gt-json) {color:white}
+.file-tree summary>.gt-note {margin-left:auto}
+.file-tree .gt-note {font-size:11px}
 .git-tree [data-status=D] .gt-label {text-decoration:line-through}
 .git-tree.local-tree {--offset:16px;padding-block:0 6px}
 .git-tree.local-tree summary .gt-note {max-width:32%}
-.git-tree.local-tree [data-status="?"] {color:var(--red)}
-.git-tree .gt-stage {flex:none;margin-left:auto;font-size:11px;color:var(--accent)}
-.git-tree .gt-stage[data-work] {color:var(--amber)}
+.git-tree .gt-stage {flex:none;margin-left:auto;font-size:11px;color:var(--green);border-radius:6px;padding:0 5px;background:var(--greenbg)}
+.git-tree .gt-stage[data-work] {color:var(--amber);background:color-mix(in srgb,var(--amber) 12%,transparent)}
 .git-tree [data-status=U] .gt-stage {color:var(--red)}
 @container git-tree (max-width:254px) {
   .git-tree :is(summary,.gt-leaf) {--step:14px;--arrow:12px;--gap:5px;--offset:0px;padding-right:5px}

@@ -144,17 +144,19 @@ export function createLogActions(ui) {
       return
     }
     if(t.current)return toast('无法删除当前分支，请先切换分支',true)
+    const branch=summary(t)+'<small>仓库 · '+esc(get().state.root)+'</small>'
     if(t.remote){
       const remote=remoteOf(t)
-      if(await confirmName('删除远程分支',summary(t)+'<p>将从远程仓库删除此分支，影响所有协作者。本地分支保留。</p>',name,'删除远程分支'))
+      if(!remote)return toast('找不到此分支对应的远端，请刷新后重试',true)
+      if(await modal('删除远程分支',branch+'<p>将从远端 <b>'+esc(remote)+'</b> 删除此分支，影响所有协作者。本地分支保留。</p>','删除远程分支',true))
         return perform('deleteRemoteBranch',{remote,name,hash,confirm:name},'已删除远程分支 '+name)
       return
     }
-    if(!await modal('删除分支',summary(t)+'<p>删除此本地分支。不会删除远程分支。</p>','删除分支',true))return
+    if(!await modal('删除分支',branch+'<p>仅删除此本地分支，远程分支保留。</p>','删除分支',true))return
     try {await perform('deleteBranch',{name,hash},'已删除本地分支 '+name)}
     catch(error){
       if(!error.message.includes('尚未合并'))throw error
-      if(await confirmName('此分支尚未合并',summary(t)+'<p>强制删除可能导致此分支的独有提交无法找回。请确认已备份所需提交。</p>',name,'强制删除'))
+      if(await modal('此分支尚未合并',branch+'<p>强制删除可能导致此分支的独有提交无法找回。请确认已备份所需提交。</p>','强制删除',true))
         return perform('deleteBranch',{name,hash,force:true,confirm:name},'已强制删除本地分支 '+name)
     }
   }

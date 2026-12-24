@@ -46,13 +46,15 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
   writeFileSync(join(tmp,'.codex-global-state.json'),JSON.stringify({
     'selected-project':{type:'local',projectId:'a'},'local-projects':{a:{name:'test',rootPaths:[cwd]}}
   }))
-  const pending=new Map(), writes=[]
+  const pending=new Map(), writes=[], diffReads=[]
   const handler=createPlugin(reply=>{
     pending.get(reply.id)(reply)
     pending.delete(reply.id)
   },projectReader(tmp))
   const rpc=msg=>new Promise(ok=>{
     if(msg.params?.name==='git_action')writes.push(msg.params.arguments.data.kind)
+    const args=msg.params?.arguments
+    if(msg.params?.name==='git_read'&&['diff','stashDiff'].includes(args.op))diffReads.push(args.data.path)
     pending.set(msg.id,ok)
     handler(msg)
   })
@@ -61,6 +63,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
   const browser=await chromium.launch({channel:'chrome',headless:true})
   try {
     const page=await browser.newPage({viewport:{width:1550,height:720}})
+    await page.addInitScript(()=>Object.defineProperty(navigator,'platform',{value:'MacIntel'}))
     page.setDefaultTimeout(20000)
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
@@ -95,7 +98,16 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       frame.srcdoc=text
     },contents[0].text)
     const el=s=>page.frameLocator('iframe').locator(s)
+    const idle=()=>el('body:not(.busy)').waitFor()
     const ready=()=>el('body:not(.busy) main .df-code').waitFor()
+    const noPreview=async action=>{
+      const reads=action?diffReads.length:0
+      if(action)await action()
+      await el('body:not(.busy) main #diff').getByText('选择文件以预览其更改').waitFor()
+      assert.equal(await el('#diff .df-code,#diff .diff-tools,#full-diff[open]').count(),0)
+      assert.equal(await el(':is([data-do=file],[data-do=detail-file]):is(.active,[aria-pressed=true])').count(),0)
+      assert.equal(diffReads.length,reads,'未选择文件时无需读取差异')
+    }
     const sourceButton=el('#diff [data-do="open-source"]')
     let requests=0
     const openSource=async (path,full,hash=initial)=>{
@@ -144,23 +156,30 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       assert.equal(await el('[data-do="shelves"],[data-do="console"],[data-do="worktrees"],[data-do="branches"]').count(),0)
       assert.ok(await el('#top [data-do="switch-branch"]').isVisible())
     }
-    await ready()
+    await noPreview()
     await checkTabs()
     assert.equal(await el('#commit-info strong').textContent(),'调整默认值')
+    const firstFile=el('#file-tree [data-do="detail-file"]').first()
+    await firstFile.click()
+    await ready()
+    assert.deepEqual(diffReads,['src/a.js'])
+    await noPreview(()=>el('[data-do=log]').filter({hasText:'初始版本'}).click())
+    assert.equal(await el('#commit-info strong').textContent(),'初始版本')
     for(const ref of ['heads/main','remotes/origin/main']){
       const leaf=el('[data-do="log-ref"][data-ref="refs/'+ref+'"]')
-      await leaf.click()
-      await ready()
+      await noPreview(()=>leaf.click())
       assert.equal(await leaf.getAttribute('aria-pressed'),'true')
       assert.equal(await el('#commit-info strong').textContent(),'初始版本')
       assert.equal(branch(),'codex/筛选')
     }
     const folder=el('#file-tree details[data-path="test/styles"]')
     const css=folder.locator('[data-do="detail-file"]')
-    await folder.locator('>summary').click()
-    assert.equal(await css.isVisible(),false)
+    await css.click()
+    await ready()
     await el('main .diff-body.df-wrap').waitFor()
-    await el('#file-tree [data-do="detail-file"]').first().dblclick()
+    await noPreview(()=>folder.locator('>summary').click())
+    assert.equal(await css.isVisible(),false)
+    await firstFile.dblclick()
     await el('#full-diff[open] .df-split').waitFor()
     assert.equal(await el('#full-diff .diff-body.df-wrap').count(),0)
     await page.keyboard.press('Escape')
@@ -175,7 +194,9 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
     })))
     assert.equal(passthrough,true)
     await openSource('src/a.js',false)
-    await page.keyboard.press('Control+d')
+    assert.match(await el('.key-tips').innerText(),/⌘D/)
+    assert.equal(await el('#diff [data-do=zoom-diff]').getAttribute('aria-keyshortcuts'),'Meta+D')
+    await page.keyboard.press('Meta+d')
     await el('#full-diff[open] .df-split').waitFor()
     await el('#full-diff [data-do="wrap"]').click()
     await el('#full-diff .diff-body.df-wrap').waitFor()
@@ -210,7 +231,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
     await openMenu(main)
     await checkout.click()
     await el('#modal[open] #ok').click()
-    await ready()
+    await idle()
     assert.equal(branch(),'main')
     assert.match(await main.textContent(),/当前/)
     assert.equal(await el('#commit-info strong').textContent(),'初始版本')
@@ -224,8 +245,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
     assert.equal(branch(),'main')
     if(!await main.isVisible())await drawer.click()
     await main.click()
-    await el('body:not(.busy) [data-do="log"]').first().click()
-    await ready()
+    await noPreview(()=>el('body:not(.busy) [data-do="log"]').first().click())
     await css.dblclick()
     await el('#full-diff[open] .df-split').waitFor()
     assert.match(await el('#diff-title').innerText(),/a\.css/)
@@ -246,7 +266,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
     write('src/a.js','const localNumber=3')
     write('styles/a.css','body{color:red}')
     await el('#top [data-do="refresh"]').click()
-    await ready()
+    await idle()
     const tab=async key=>{
       await el('#tabs [data-do="'+key+'"]').click()
       await el('body[data-tab="'+key+'"]:not(.busy)').waitFor()
@@ -258,11 +278,14 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
     await t.test('查看指定贮藏的源码和未跟踪文件，保留贮藏和当前工作区',async()=>{
       const before=git('diff')
       const actionCount=writes.length
-      await tab('stashes')
+      await noPreview(()=>tab('stashes'))
       const records=el('[data-do="stash-detail"]')
       assert.equal(await records.count(),2)
-      await records.filter({hasText:'暂存草稿与代码'}).click()
       const file=name=>el('[data-do="detail-file"]').filter({hasText:name})
+      await file('a.css').click()
+      await ready()
+      assert.match(await el('.df-code').textContent(),/blue/)
+      await noPreview(()=>records.filter({hasText:'暂存草稿与代码'}).click())
       await file('a.js').click()
       await ready()
       assert.match(await el('.df-code').textContent(),/savedNumber/)
@@ -288,7 +311,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       assert.equal(await el('#modal').isVisible(),false,key+' 不应弹出确认框')
     }
     await t.test('右键直接暂存和取消暂存，取消提交保留草稿，仅提交暂存区内容',async()=>{
-      await tab('changes')
+      await noPreview(()=>tab('changes'))
       assert.equal(await el('#list input[type=checkbox], #list [data-do=one]').count(),0)
       const file=el('[data-do="file"]').filter({hasText:'a.js'})
       await file.click()
@@ -318,9 +341,10 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       assert.equal(git('rev-parse','HEAD').trim(),initial)
       assert.equal(staged(),'src/a.js\n')
       await page.setViewportSize({width:1280,height:720})
-      await commit.click()
+      assert.match(await commit.getAttribute('title'),/⌘↩/)
+      await commit.press('Meta+Enter')
       assert.equal(await input.inputValue(),message)
-      await el('#modal[open] #ok').click()
+      await input.press('Meta+Enter')
       await el('body:not(.busy) #modal:not([open])').waitFor({state:'attached'})
       assert.equal(git('log','-1','--format=%s').trim(),message)
       assert.equal(git('rev-parse','HEAD^').trim(),initial)
@@ -328,8 +352,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       assert.equal(git('show','HEAD:styles/a.css'),'body{}\n')
       assert.equal(git('status','--porcelain'),' M styles/a.css\n')
       assert.equal(git('stash','list','--format=%H'),stashes)
-      await tab('history')
-      await ready()
+      await noPreview(()=>tab('history'))
       assert.equal(await el('#commit-info strong').textContent(),message)
     })
 
@@ -339,6 +362,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       frame.addEventListener('load',()=>resolve(),{once:true})
       frame.srcdoc=frame.srcdoc
     }))
+    await firstFile.click()
     await ready()
     await sourceButton.click()
     assert.equal(await el('#modal[open] input[readonly]').inputValue(),join(cwd,'src/a.js'))
@@ -369,7 +393,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       const folderAction=(key,files)=>choose(srcFolder(tracked),key,files)
       const search=async value=>{
         await el('#local-search').fill(value)
-        await ready()
+        await idle()
       }
       const message=el('#modal[open] [name="message"]')
       const before=git('rev-parse','HEAD')
@@ -405,16 +429,27 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       await openMenu(untracked.locator('.local-files details[data-path=""] > summary'),track)
       assert.match(await track.textContent(),/加入版本控制/)
       assert.match(await add.textContent(),/^暂存/)
+      assert.equal(await menu.locator('[data-do=file-op-trash] kbd').innerText(),'⌫')
       await dismissMenu()
 
+      // Mac keyboards send Backspace for the key marked Delete.
+      const freshB=untracked.locator('[data-do=file]').filter({hasText:'b.js'})
+      await el('#local-search').fill('b')
+      await el('#local-search').press('Backspace')
+      assert.equal(await el('#local-search').inputValue(),'')
+      await freshB.press('Backspace')
+      assert.equal(await el('#modal[open] .preview').innerText(),'src/lib/b.js')
+      await el('#modal [data-do=cancel]').click()
+      await idle()
+      assert.equal(await freshB.count(),1)
+
       // Right-click the collapsed group. Tracking with a filter only registers b.js.
-      await title(untracked).click()
+      await noPreview(()=>title(untracked).click())
       assert.equal(await untracked.locator('.local-files').isVisible(),false)
-      await search('src/')
+      await noPreview(()=>search('src/'))
       assert.equal(await untracked.locator('.local-files').isVisible(),false)
       const srcStatus=()=>git('status','--porcelain','-uall','--','src')
       const trackedB=tracked.locator('[data-do=file]').filter({hasText:'b.js'})
-      const freshB=untracked.locator('[data-do=file]').filter({hasText:'b.js'})
       await runMenuAction(title(untracked),'track-paths',/加入版本控制/)
       assert.equal(srcStatus(),' M src/a.js\n A src/lib/b.js\n')
       assert.equal(git('diff','--cached','--name-only'),'styles/a.css\n')
@@ -464,13 +499,15 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       outside()
 
       const summary=srcFolder(tracked)
-      await summary.click()
+      await trackedB.click()
+      await ready()
+      await noPreview(()=>summary.click())
       assert.equal(await summary.evaluate(s=>s.parentElement.open),false)
       // A partial edit appears once. Committing tracked src must not include the new sibling.
       write('src/a.js','const finalValue=6')
       write('src/c.js','const c=7')
       await el('#top [data-do="refresh"]').click()
-      await ready()
+      await idle()
       assert.equal(await tracked.locator('[data-do=file]').filter({hasText:'a.js'}).count(),1)
       const committed=['src/a.js','src/lib/b.js']
       await folderAction('commit-paths',committed)
@@ -493,7 +530,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       git('add','--','src/a.js')
       write('src/lib/b.js','const pending=9')
       await el('#top [data-do="refresh"]').click()
-      await ready()
+      await idle()
       const saved=['src/a.js','src/lib/b.js']
       await folderAction('stash-paths',saved)
       await message.fill('取消这次目录贮藏')
@@ -512,8 +549,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
       outside()
 
       await tab('stashes')
-      await el('[data-do="stash-detail"]').filter({hasText:'只保存源代码目录'}).click()
-      await ready()
+      await noPreview(()=>el('[data-do="stash-detail"]').filter({hasText:'只保存源代码目录'}).click())
       const apply=el('#tools [data-do="apply-stash"]')
       await apply.click()
       await finish(false)
@@ -546,8 +582,7 @@ test('Git 面板的日志、提交更改、目录操作、贮藏与差异快捷�
         assert.deepEqual(preview.trim().split('\n').sort(),[...files].sort())
       }
       const selectTop=async()=>{
-        await record('保存目录操作结果').click()
-        await ready()
+        await noPreview(()=>record('保存目录操作结果').click())
       }
       await tab('stashes')
       const folderFiles=['src/a.js','src/lib/b.js']

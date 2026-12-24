@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "openidea-git",
-  "version": "1.1.0-preview.13",
+  "version": "1.1.0-preview.15",
   "description": "在 Codex 侧栏或会话内管理 Git 更改、贮藏、分支、标签和提交历史。",
   "keywords": [
     "git",
@@ -17,11 +17,11 @@
       "interface": {
         "displayName": "OpenIDEA Git",
         "shortDescription": "提交或贮藏更改，在日志中管理分支、标签与历史",
-        "longDescription": "右键文件或目录暂存、回滚、提交或贮藏。日志中右键分支可切换、更新、合并、变基或删除，右键提交可新建分支、打标签、比较、重置、回退或拣选。双击文件查看差异，按 F4 打开项目文件。使用本地 Git，无需启动网页服务。非官方插件。",
+        "longDescription": "右键文件或目录可暂存、回滚、提交或贮藏。未跟踪文件可预览清单后移到回收站。日志中右键分支可切换、更新、合并、变基或删除，右键提交可新建分支、打标签、比较、重置、回退或拣选。双击文件查看差异，按 F4 打开项目文件。使用本地 Git，无需启动网页服务。非官方插件。",
         "category": "Developer Tools",
         "composerIcon": "./.codex-plugin/icon.svg",
         "logo": "./.codex-plugin/icon.svg",
-        "brandColor": "#147768",
+        "brandColor": "#1679ee",
         "defaultPrompt": [
           "打开 Git 面板"
         ]

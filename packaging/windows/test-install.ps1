@@ -9,7 +9,7 @@ if (!$codex) {
         Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 }
 if (!$codex) { throw '未找到 Codex CLI' }
-$version = '1.1.0-preview.13'
+$version = '1.1.0-preview.15'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $parent = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
 $testRoot = Join-Path $parent ('Git 试装 ' + [guid]::NewGuid().ToString('N'))
@@ -59,7 +59,7 @@ function Test-GitPanel {
         @{id=1; method='initialize'; params=@{protocolVersion='2025-06-18';capabilities=@{};clientInfo=@{name='installer-test';version='1'}}}
         @{method='notifications/initialized'}
         @{id=2; method='tools/list'}
-        @{id=3; method='resources/read'; params=@{uri='ui://openidea-git/panel-v13.html'}}
+        @{id=3; method='resources/read'; params=@{uri='ui://openidea-git/panel-v15.html'}}
         @{id=4; method='tools/call'; params=@{name='git_read';arguments=@{op='projects'}}}
         @{id=5; method='tools/call'; params=@{name='git_read';arguments=@{op='status';workspace=$repo}}}
     ) | ForEach-Object { $_.jsonrpc='2.0'; $_ | ConvertTo-Json -Depth 8 -Compress }

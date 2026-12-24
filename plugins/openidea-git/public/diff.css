@@ -1,16 +1,16 @@
 .diff-body { container-type:inline-size; overscroll-behavior:contain }
 .df-code {
-  --df-added:#e6f8ef;
-  --df-removed:#ffedf1;
-  --df-positive:#a1e7c6;
-  --df-negative:#ffbecd;
+  --df-added:#e1f7ef;
+  --df-removed:#ffebef;
+  --df-positive:#a1e8cb;
+  --df-negative:#ffbdcb;
   --df-green:#116b4c;
   --df-red:#ac3151;
   --df-keyword:#6842a6;
   --df-string:#05654f;
   --df-annotation:#914811;
   --df-number:#195ca4;
-  --df-row:22px;
+  --df-row:23px;
   --df-gutter:color-mix(in srgb,var(--soft) 68%,var(--paper));
   font:13px/var(--df-row) var(--mono,"Cascadia Code",Consolas,monospace);
   color:var(--ink);
@@ -91,7 +91,8 @@
   background:var(--paper);
   color:var(--accent);
   border:1px solid color-mix(in srgb,var(--accent) 32%,var(--line));
-  border-radius:5px;
+  border-radius:50%;
+  box-shadow:var(--raised);
   font:600 14px/1 var(--mono);
 }
 .df-action:hover:not(:disabled) {background:var(--accent);color:var(--paper);border-color:var(--accent)}
@@ -163,19 +164,17 @@
 .df-note,.df-eof {color:var(--muted); font-family:system-ui,sans-serif}
 .df-note {background:var(--soft); padding:10px 14px; border-bottom:1px solid var(--line)}
 .df-eof {margin-left:1em;font-size:11px;color:var(--amber)}
-@media (prefers-color-scheme:dark) {
-  .df-code {
-    --df-added:#17362f;
-    --df-removed:#40262f;
-    --df-positive:#255c46;
-    --df-negative:#703346;
+:root[data-theme=dark] .df-code {
+    --df-added:#193b38;
+    --df-removed:#432a38;
+    --df-positive:#21644f;
+    --df-negative:#78374f;
     --df-green:#85dfb9;
     --df-red:#ff9cb0;
     --df-keyword:#c7aeff;
     --df-string:#8ddcca;
     --df-annotation:#f5bb87;
     --df-number:#8ec6ff;
-  }
 }
 @container (max-width:600px) {
   .df-code {--df-row:21px;font-size:12px}

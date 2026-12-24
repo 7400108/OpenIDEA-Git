@@ -82,7 +82,7 @@ test('日志显示待拉取和未推送数，拉取远程分支与本地刷新�
     const newBranch=el('[data-do="log-ref"][data-ref="refs/remotes/origin/新分支"]')
     const menu=el('#branch-menu [data-do="update-branch"]')
     const modal=el('#modal[open]')
-    const ready=()=>el('body[data-tab="history"]:not(.busy) .df-code').waitFor()
+    const ready=()=>el('body[data-tab="history"]:not(.busy) #commit-info strong').waitFor()
     const behind=async n=>{
       await pull.filter({hasText:'↙'+n}).waitFor()
       await top.filter({hasText:'↙'+n}).waitFor()

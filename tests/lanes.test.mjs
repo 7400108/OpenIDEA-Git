@@ -21,10 +21,10 @@ test('merge tracks fork and join across adjacent row boundaries', () => {
   ])
   assert.equal(rows.length, 4)
   for (const svg of rows) assert.match(svg, /width="42" height="44"/)
-  assert.match(rows[0], /M13 22L21 44/)
-  assert.match(rows[1], /M21 0L29 22/)
-  assert.match(rows[2], /M29 22L21 44/)
-  assert.match(rows[3], /M21 0L13 22/)
+  assert.match(rows[0], /M13 22Q13 [\d.]+ 21 44/)
+  assert.match(rows[1], /M21 0Q29 [\d.]+ 29 22/)
+  assert.match(rows[2], /M29 22Q29 [\d.]+ 21 44/)
+  assert.match(rows[3], /M21 0Q13 [\d.]+ 13 22/)
 })
 
 test('wide histories fit the panel and unknown parents terminate at a dashed edge', () => {

@@ -58,6 +58,7 @@ test('合并单路径目录、统计嵌套文件数、排序后依然使用原�
     {path:'app/src/dao/A.java',status:'A'}, {path:'app/src/controller/Query.java',status:'M'},
     {path:'app',status:'D'}
   ]
+  assert.doesNotMatch(fileTree(files,'示例项目'),/aria-pressed="true"|gt-leaf active/)
   const html=fileTree(files,'示例项目',1)
   assert.deepEqual([...html.matchAll(/data-i="(\d+)"/g)].map(m=>Number(m[1])),[3,2,1,4,0])
   assert.match(html,/示例项目<\/span><span class="gt-note">5<span> 个文件/)

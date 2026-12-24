@@ -4,6 +4,7 @@ import {appendFile, lstat, mkdir, readFile} from 'node:fs/promises'
 import {dirname, join, resolve} from 'node:path'
 import {checkPath, git} from './git.mjs'
 import {checkWorkFile} from './read.mjs'
+import {moveToTrash} from './trash.mjs'
 
 export const fileKinds = ['previewFile','applyFile']
 
@@ -11,13 +12,16 @@ function ensure(ok, message = '所选文件已变化，请刷新后重新确认'
   if (!ok) throw new Error(message)
 }
 
-async function fingerprint(root, path) {
+async function fingerprint(root, path, trash) {
   if (!await checkWorkFile(root,path)) return null
   const file = join(root,path)
-  const stat = await lstat(file)
+  const stat = await lstat(file,{bigint:true})
+  if (trash) ensure(stat.isFile() && stat.nlink === 1n, '无法回收链接或特殊文件')
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(file)) hash.update(chunk)
-  return [stat.mode,hash.digest('hex')]
+  const result=[Number(stat.mode),hash.digest('hex')]
+  if (trash) result.push(String(stat.dev),String(stat.ino),String(stat.ctimeNs))
+  return result
 }
 
 // Exact, repository-root-relative patterns only. A folder menu contributes its
@@ -61,9 +65,10 @@ export async function fileAction(root,s,d) {
   const {target} = d
   const conflict = target === 'ours' || target === 'theirs'
   const ignore = target === 'ignore' || target === 'exclude'
+  const trash = target === 'trash'
   const patch = target === 'patch'
   const rollback = target === 'rollback' || target === 'rollbackWork'
-  ensure(fileKinds.includes(d.kind) && (conflict || ignore || patch || rollback), '未知文件操作')
+  ensure(fileKinds.includes(d.kind) && (conflict || ignore || patch || rollback || trash), '未知文件操作')
   ensure(conflict || (!s.operation && !s.files.some(f => f.conflict)), '请先完成当前 Git 操作并解决冲突')
   const text = patch && typeof d.message === 'string' ? d.message : ''
   const input = patch && !text.endsWith('\n') ? text + '\n' : text
@@ -79,7 +84,9 @@ export async function fileAction(root,s,d) {
   const details = []
   for (const path of paths) {
     const file = rows.get(path)
-    const disk = await fingerprint(root,path)
+    if (trash) ensure(file?.x === '?' && file.y === '?', '只能将未跟踪的普通文件移到回收站，请刷新确认')
+    const disk = await fingerprint(root,path,trash)
+    if (trash) ensure(disk)
     if (patch) {
       ensure(!file, '补丁涉及未跟踪、暂存或已修改文件，请先处理。' + path)
     } else {
@@ -101,6 +108,7 @@ export async function fileAction(root,s,d) {
   const stages = (await git(root,['ls-files','--stage','-z',...scope])).split('\0')
     .filter(line => line && selected.has(line.slice(line.indexOf('\t') + 1)))
   ensure(stages.every(line => /^100(644|755) /.test(line)), '不能修改链接或子模块')
+  if (trash) ensure(!stages.length, '所选文件已进入版本控制，请重新确认')
   if (rollback) {
     const tree = (await git(root,['ls-tree','-rz',s.head,...scope])).split('\0')
       .filter(line => line && selected.has(line.slice(line.indexOf('\t') + 1)))
@@ -120,6 +128,10 @@ export async function fileAction(root,s,d) {
     details,stages,rules,input])).digest('hex')
   if (d.kind === 'previewFile') return {stamp,files:paths,rules:rules?.rules,removal}
   ensure(stamp === d.stamp)
+  if (trash) {
+    await moveToTrash(root,paths.map((path,i)=>({path:join(root,path),hash:details[i][1][1]})))
+    return {count:paths.length}
+  }
   if (rollback) {
     const source = target === 'rollbackWork' ? [] : ['--source=' + s.head,'--staged']
     await git(root,['restore',...source,'--worktree','--pathspec-from-file=-','--pathspec-file-nul'],

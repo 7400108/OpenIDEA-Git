@@ -79,7 +79,7 @@ test('真实 MCP 允许暂存、提交、管理贮藏与切换分支，拒绝已
   const protocolVersion = '2025-06-18'
   const init = await rpc('initialize', {protocolVersion, capabilities: {}, clientInfo: {name: 'test', version: '1'}})
   assert.equal(init.protocolVersion, protocolVersion)
-  assert.equal(init.serverInfo.version,'1.1.0-preview.13')
+  assert.equal(init.serverInfo.version,'1.1.0-preview.15')
   assert.ok(init.capabilities.tools && init.capabilities.resources)
   send({method: 'notifications/initialized'})
   const {tools} = await rpc('tools/list')
@@ -102,19 +102,19 @@ test('真实 MCP 允许暂存、提交、管理贮藏与切换分支，拒绝已
   assert.deepEqual(actionSchema.group.enum,['tracked','untracked'])
   assert.equal(actionSchema.filter.type,'string')
   const uri = meta.ui.resourceUri
-  assert.equal(uri,'ui://openidea-git/panel-v13.html')
-  assert.equal(thread._meta.ui.resourceUri,'ui://openidea-git/thread-v10.html')
+  assert.equal(uri,'ui://openidea-git/panel-v15.html')
+  assert.equal(thread._meta.ui.resourceUri,'ui://openidea-git/thread-v12.html')
   const {contents: [page]} = await rpc('resources/read', {uri})
   assert.equal(page.uri, uri)
   assert.equal(page.mimeType, 'text/html;profile=mcp-app')
   assert.match(page.text, /ui\/initialize/)
-  for (const oldUri of [2,3,4,5,6,7,8,9,10,11,12].map(v=>`ui://openidea-git/panel-v${v}.html`)) {
+  for (const oldUri of [2,3,4,5,6,7,8,9,10,11,12,13,14].map(v=>`ui://openidea-git/panel-v${v}.html`)) {
     const {contents:[restored]} = await rpc('resources/read', {uri:oldUri})
     assert.equal(restored.uri, oldUri)
     assert.equal(restored.text, page.text)
   }
   const {contents:[threadPage]} = await rpc('resources/read', {uri:thread._meta.ui.resourceUri})
-  for (const oldUri of [1,2,3,4,5,6,7,8,9].map(v=>`ui://openidea-git/thread-v${v}.html`)) {
+  for (const oldUri of [1,2,3,4,5,6,7,8,9,10,11].map(v=>`ui://openidea-git/thread-v${v}.html`)) {
     const {contents:[restoredThread]} = await rpc('resources/read', {uri:oldUri})
     assert.equal(restoredThread.text,threadPage.text)
   }

@@ -1,7 +1,7 @@
 import { computeGraph, compactLanes, straightenLaneChanges, laneColor } from './graph.js'
 
 // Blend the original OpenIDEA hue toward the text color on both light and dark backgrounds.
-const ink = id => `color-mix(in srgb, ${laneColor(id)} 70%, currentColor)`
+const ink = id => `color-mix(in srgb, ${laneColor(id)} 87%, var(--ink))`
 
 /** Git supplies children before parents with --topo-order. */
 export function lanes(commits, height=44) {
@@ -27,7 +27,11 @@ export function lanes(commits, height=44) {
     const start = x(s.fromX ?? s.from)
     const end = x(s.toX ?? s.to)
     const dash = s.kind === 'shallow' ? ' stroke-dasharray="3 4"' : ''
-    return `<path d="M${start} ${y}L${end} ${y + mid}" stroke="${ink(s.color)}"${dash}/>`
+    // Ease into each node, keeping a common tangent at adjacent row boundaries.
+    const curve=start===end?`V${y+mid}`:y===0
+      ?`Q${end} ${mid*.46} ${end} ${mid}`
+      :`Q${start} ${height-mid*.46} ${end} ${height}`
+    return `<path d="M${start} ${y}${curve}" stroke="${ink(s.color)}"${dash}/>`
   }
   return rows.map((row, i) => {
     const cx = x(row.lane)
@@ -35,7 +39,7 @@ export function lanes(commits, height=44) {
     const head = nodes[i].refs.includes('HEAD')
     return `<svg class="lanes" aria-hidden="true" width="${width}" height="${height}" fill="none" stroke-width="1.8" stroke-linecap="round">` +
       row.up.map(s => edge(s, 0)).join('') + row.down.map(s => edge(s, mid)).join('') +
-      (head ? `<circle cx="${cx}" cy="${mid}" r="6.5" stroke="${color}"/>` : '') +
-      `<circle cx="${cx}" cy="${mid}" r="3.8" fill="${color}"/></svg>`
+      (head ? `<circle cx="${cx}" cy="${mid}" r="6.5" fill="var(--paper)" stroke="${color}"/>` : '') +
+      `<circle cx="${cx}" cy="${mid}" r="${head?3.4:4.3}" fill="${color}" stroke="var(--paper)" stroke-width="${head?0:1.3}"/></svg>`
   })
 }

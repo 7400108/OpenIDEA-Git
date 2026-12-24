@@ -11,14 +11,14 @@ import { preferences } from './lib/preferences.mjs'
 import { comparison, revisionText, patchText, repositoryFiles, lineHistory } from './lib/log-read.mjs'
 import { pathActions, pathGroups } from './lib/selection.mjs'
 
-const uri = 'ui://openidea-git/panel-v13.html'
-const threadUri = 'ui://openidea-git/thread-v10.html'
+const uri = 'ui://openidea-git/panel-v15.html'
+const threadUri = 'ui://openidea-git/thread-v12.html'
 // Desktop can restore a tab using the resource URL saved before an upgrade.
-const threadUris = new Set([threadUri,...[1,2,3,4,5,6,7,8,9].map(v=>`ui://openidea-git/thread-v${v}.html`)])
-const supportedUris = new Set([uri,...threadUris,...[2,3,4,5,6,7,8,9,10,11,12].map(v=>`ui://openidea-git/panel-v${v}.html`)])
+const threadUris = new Set([threadUri,...[1,2,3,4,5,6,7,8,9,10,11].map(v=>`ui://openidea-git/thread-v${v}.html`)])
+const supportedUris = new Set([uri,...threadUris,...[2,3,4,5,6,7,8,9,10,11,12,13,14].map(v=>`ui://openidea-git/panel-v${v}.html`)])
 const mimeType = 'text/html;profile=mcp-app'
 const icons = [{src: 'data:image/svg+xml;base64,' + await readFile(new URL('./.codex-plugin/icon.svg', import.meta.url), 'base64'), mimeType: 'image/svg+xml'}]
-const info = {name:'openidea-git', title:'Git', version:'1.1.0-preview.13', icons}
+const info = {name:'openidea-git', title:'Git', version:'1.1.0-preview.15', icons}
 const capabilities = {tools:{}, resources:{}}
 const readOps = new Map([['history',history], ['detail',detail], ['diff',diff], ['source',source],
   ['stashDetail',stashDetail], ['stashDiff',stashDiff], ['comparison',comparison], ['revisionText',revisionText],
@@ -59,7 +59,7 @@ const tools = [
     _meta:{ui:{resourceUri:threadUri}, 'openai/ui':{entrypoints:[{type:'thread'}]}}},
   {name:'git_read', title:'读取 Git 面板', description:'读取本地项目的更改、贮藏、分支、标签、提交日志和文件差异，定位当前项目文件。',
     inputSchema:schema(reads), annotations:readOnly, _meta:{ui:{visibility:['app']}}},
-  {name:'git_action', title:'管理 Git 更改、提交和引用', description:'管理本地更改和贮藏，创建、重命名、切换或删除分支，管理标签和远程，拉取、推送、合并、变基及处理提交历史（重置、回退、拣选、撤销和压缩）。',
+  {name:'git_action', title:'管理 Git 更改、提交和引用', description:'管理本地更改和贮藏，将未跟踪文件移到回收站，创建、重命名、切换或删除分支，管理标签和远程，拉取、推送、合并、变基及处理提交历史（重置、回退、拣选、撤销和压缩）。',
     inputSchema:schema(['action'],actionData),
     annotations:{readOnlyHint:false, destructiveHint:true, openWorldHint:true}, _meta:{ui:{visibility:['app']}}}
 ]

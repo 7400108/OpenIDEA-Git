@@ -7,8 +7,14 @@ import { refTree, fileTree, changeRows, syncBadges } from './trees.js'
 import { wireLayout } from './layout.js'
 
 const $ = id => document.getElementById(id)
+const isMac=/^Mac/.test(navigator.platform)
+const modifier=isMac?'Meta':'Control'
+const diffShortcut=isMac?'⌘D':'Ctrl+D'
+const commitShortcut=isMac?'⌘↩':'Ctrl+Enter'
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch])
 const paths = {
+  moon:'M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z',
+  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   remote:'M7 17h11a4 4 0 0 0 0-8 6.5 6.5 0 0 0-12-1 4.5 4.5 0 0 0 1 9',
   pick:'M11 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm10 1a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM7 11Q13 9 14 3l3 9m-3-9Q9 1 6 6q6 1 8-3Z',
@@ -49,6 +55,13 @@ const btn = (act, label, glyph='', cls='', attrs='') => `<button class="${cls}" 
 const square = (act, title, glyph, attrs='') => btn(act,'',glyph,'square plain',`title="${esc(title)}" aria-label="${esc(title)}" ${attrs}`)
 const empty = (title, hint='', glyph='files') => `<div class="empty">${icon(glyph)}<b>${esc(title)}</b>${esc(hint)}</div>`
 const short = hash => hash.slice(0,8)
+function avatar(author){
+  const name=author?.trim()||'?'
+  let seed=0
+  for(const char of name)seed=(seed*31+char.codePointAt(0))>>>0
+  const hue=[211,163,269,330,22,182,235][seed%7]
+  return `<span class="avatar" aria-hidden="true" style="--hue:${hue}">${esc(Array.from(name)[0].toUpperCase())}</span>`
+}
 const date = iso => new Date(iso).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 const disabled = test => test ? 'disabled' : ''
 let workspace='', manual=false, projectList=[], checking=false
@@ -96,6 +109,14 @@ function projectPicker() {
   return btn('project',`<span class="cut">${esc(name)}</span>${icon('expand')}`,'folder','repo plain',`title="${esc(label+' · '+workspace)}"`)
 }
 const modeLabel=()=>manual?'固定项目':followFrom!==undefined?'当前目录 · 跟随切换':'跟随 Codex'
+const themeKey='openidea-git.theme'
+try {
+  if(localStorage.getItem(themeKey)==='dark')document.documentElement.dataset.theme='dark'
+} catch { /* Sandboxed panels may not expose local storage. */ }
+function themeButton(){
+  const dark=document.documentElement.dataset.theme==='dark'
+  return square('theme',dark?'切换到浅色背景':'切换到深色背景',dark?'sun':'moon')
+}
 function header() {
   const s=state
   $('tabs').innerHTML=[['changes','本地更改','edits',s?.changedCount],['stashes','贮藏','stash',s?.stashes?.length],['history','日志','history']]
@@ -104,10 +125,10 @@ function header() {
   const folder=s?.root||workspace
   $('location').innerHTML=`<span class="follow">${modeLabel()}</span>
     <span class="cut flex" title="${esc(folder)}">${esc(folder||'未选择本地项目')}</span>
-    ${s?'<span class="key-tips"><kbd>Ctrl D</kbd> 对比文件 <kbd>F4</kbd> 打开文件 <kbd>F7</kbd> 下一处差异</span>':''}`
+    ${s?`<span class="key-tips"><kbd>${diffShortcut}</kbd> 对比文件 <kbd>F4</kbd> 打开文件 <kbd>F7</kbd> 下一处差异</span>`:''}`
   if (!s) {
     document.title='Git'
-    $('top').innerHTML=`${projectPicker()}<span class="flex"></span>${square('refresh','刷新项目','refresh')}`
+    $('top').innerHTML=`${projectPicker()}<span class="flex"></span>${themeButton()}${square('refresh','刷新项目','refresh')}`
     $('notice').hidden=true
     return
   }
@@ -117,7 +138,7 @@ function header() {
   $('top').innerHTML=`${projectPicker()}
     ${btn('switch-branch',`<span class="cut">${esc(current())}</span>${icon('expand')}`,'branch','current',`title="切换分支 · 当前分支 ${esc(current())}" aria-label="切换分支，当前为 ${esc(current())}"`)}
     ${badges?`<div class="gt-sync">${badges}</div>`:''}
-    ${square('refresh','刷新仓库','refresh')}`
+    ${themeButton()}${square('refresh','刷新仓库','refresh')}`
   const conflict=s.conflictCount
   $('notice').hidden=!s.operation && !conflict
   $('notice').textContent=[s.operation && s.operation+' 进行中',conflict && conflict+' 个冲突文件'].filter(Boolean).join(' · ')
@@ -206,22 +227,33 @@ function fileLabel(path,mark) {
 function toggleTree(prefix,open){
   const root=$(prefix==='refs'?'ref-tree':tab==='changes'?'list':'file-tree')
   for(const folder of root.querySelectorAll('details'))folder.open=open
+  if(prefix==='files'&&!open&&currentFile&&root.querySelector('details .active')){
+    selectRow(root,null)
+    clearPreview()
+  }
 }
 function selectRow(root,button){
   const previous=root.querySelector('.active')
   previous?.classList.remove('active')
   if(previous?.hasAttribute('aria-pressed'))previous.setAttribute('aria-pressed','false')
+  if(!button)return
   const next=button.closest('.item')||button
   next.classList.add('active')
   if(next.hasAttribute('aria-pressed'))next.setAttribute('aria-pressed','true')
 }
-function clearView() {
-  viewId++;diffId++
+function clearPreview() {
+  diffId++
   activeDiff=null
+  currentFile=null
+  $('diff-title').textContent='文件差异'
+  $('diff').innerHTML=detailFiles.length?'<div class="preview-hint" role="status">选择文件以预览其更改</div>':''
+}
+function clearView() {
+  viewId++
   detail=null
   detailFiles=[]
-  currentFile=null
-  $('intro').innerHTML=$('diff').innerHTML=''
+  clearPreview()
+  $('intro').innerHTML=''
   $('intro').className=''
 }
 async function openDiff(f,hash,retainIndex=false) {
@@ -261,7 +293,10 @@ function drawDiff() {
     :detail.base?short(detail.base):base&&!f.untracked?short(base):'空版本'
   const right=tab==='changes'?(f.staged?'暂存区':'当前版本'):tab==='stashes'?detail.ref:hash?short(hash):'工作区'
   $('diff-title').textContent=`${state.name} · ${f.path}（${left} ↔ ${right}）`
-  const title=(rev,p,eol)=>`<span title="${esc(p)}"><code>${esc(rev)}</code><span dir="auto" class="cut">${esc(p)}</span>${eol?`<small class="badge">${esc(eol)}</small>`:''}</span>`
+  const title=(rev,p,eol)=>{
+    const end=p.lastIndexOf('/')+1
+    return `<span title="${esc(p)}"><code>${esc(rev)}</code><span dir="auto" class="cut">${esc(p.slice(0,end))}<b>${esc(p.slice(end))}</b></span>${eol?`<small class="badge">${esc(eol)}</small>`:''}</span>`
+  }
   const nav=(act,text,glyph,off)=>square(act,text,glyph,disabled(off))
   const option=(act,text,glyph,on)=>square(act,text,glyph,`aria-pressed="${!!on}"`)
   const opts=(pairs,value)=>pairs.map(([key,label])=>`<option value="${key}" ${key===value?'selected':''}>${label}</option>`).join('')
@@ -285,7 +320,7 @@ function drawDiff() {
     <span class="diff-stats"><code class="green">+${added}</code> <code class="red">−${removed}</code></span>
     <small id="diff-count" aria-live="polite">${count?`${changeIndex+1} / ${count} 处差异`:'无文本差异'}</small>
     ${square('diff-options','差异显示选项','more')}
-    ${square('zoom-diff',($('full-diff').open?'还原差异':'放大差异')+' (Ctrl+D)','fit','aria-keyshortcuts="Control+D"')}
+    ${square('zoom-diff',($('full-diff').open?'还原差异':'放大差异')+` (${diffShortcut})`,'fit',`aria-keyshortcuts="${modifier}+D"`)}
     </div>
     <div class="revisions ${split?'two':''}">${split?title(left,oldPath||f.path,response.leftEol):''}${title(right,f.path,response.rightEol)}</div>
     <div class="diff-body ${wrapped?'df-wrap':''}">${html}</div>`
@@ -363,7 +398,7 @@ function moveChange(step){
 }
 const refName = b => (b.remote?'refs/remotes/':'refs/heads/')+b.name
 const scopeBranch = () => state.branches.find(b=>scope?refName(b)===scope:b.current)
-function showFiles(index){
+function showFiles(index=-1){
   $('file-tree').innerHTML=flatFiles?detailFiles.map((f,i)=>btn('detail-file',fileLabel(f.path,f.untracked?'?':f.status),'','plain flat-file'+(index===i?' active':''),`data-i="${i}" title="${esc(f.path)}"`)).join(''):
     fileTree(detailFiles,state.name,index)
 }
@@ -380,7 +415,6 @@ async function showComparison(base,hash){
   return commitInfo(detail)
 }
 function commitInfo(d){
-  const first=tab==='stashes'?0:Math.max(0,d.files.findIndex(f=>f.path===fileFilter||f.oldPath===fileFilter))
   $('intro').innerHTML=`<div class="file-tools">
     ${square('flat-files',flatFiles?'按目录显示':'平铺文件',flatFiles?'tree':'list')}
     <span class="cut flex">${d.files.length} 个文件</span>
@@ -388,18 +422,22 @@ function commitInfo(d){
     </div><div class="scroll" id="file-tree"></div>
     <section id="commit-info"><strong class="desc">${esc(d.message||'（无提交说明）')}</strong>
       ${d.base?`<div class="compare-summary">${d.hash?`左侧独有 ${d.left} 个提交 · 右侧独有 ${d.right} 个提交`:'与已跟踪的本地文件比较'}${btn('exit-compare','返回提交详情','left','plain')}</div>`:`
-      <div class="byline"><span class="avatar" aria-hidden="true">${esc(Array.from(d.author||'?')[0].toUpperCase())}</span>
+      <div class="byline">${avatar(d.author)}
         <div class="flex"><div class="cut" title="${esc(d.author)}">${esc(d.author)}</div>${d.email?`<div class="cut muted" title="${esc(d.email)}">${esc(d.email)}</div>`:''}</div>
       </div>
       <div class="commit-time">${icon('calendar')}${esc(date(d.date))}</div>
       <div class="commit-refs">${btn('copy',short(d.hash)+icon('copy'),'','hash plain',`data-hash="${d.hash}" title="复制提交 ID"`)}
       ${tab==='stashes'?esc(d.ref):d.parents?.length?`<span>父提交</span>${d.parents.map(p=>btn('find-parent',short(p),'','hash plain',`data-hash="${p}" title="查看父提交"`)).join(' ')}`:''}</div>`}</section>`
-  showFiles(first)
+  showFiles()
   for(const action of $('intro').querySelectorAll('[data-do^="files-"]'))action.hidden=flatFiles
-  if(!d.files.length)$('diff').innerHTML=empty('没有文件改动')
-  else {
-    if(first)$('file-tree').querySelector('.active')?.scrollIntoView({block:'nearest'})
-    return openDiff(d.files[first],d.hash)
+  if(!d.files.length){
+    $('diff').innerHTML=empty('没有文件改动')
+    return
+  }
+  clearPreview()
+  if(fileFilter&&tab==='history'){
+    const i=d.files.findIndex(f=>f.path===fileFilter||f.oldPath===fileFilter)
+    if(i>=0)$('file-tree').querySelector(`[data-do=detail-file][data-i="${i}"]`)?.scrollIntoView({block:'nearest'})
   }
 }
 async function showCommit(c) {
@@ -414,9 +452,13 @@ async function showCommit(c) {
   return commitInfo(d)
 }
 function logDate(iso) {
-  const d=new Date(iso)
+  const d=new Date(iso),today=new Date(),yesterday=new Date(today)
+  yesterday.setDate(today.getDate()-1)
   const time=d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
-  return (d.toDateString()===new Date().toDateString()?'今天':d.toLocaleDateString('zh-CN'))+' '+time
+  if(d.toDateString()===today.toDateString())return '今天 '+time
+  if(d.toDateString()===yesterday.toDateString())return '昨天 '+time
+  if(d.getFullYear()!==today.getFullYear())return d.toLocaleDateString('zh-CN')
+  return d.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})+' '+time
 }
 function selectCommits(button,range){
   const index=Number(button.dataset.i)
@@ -458,13 +500,13 @@ async function historyList(more=false) {
   }
   if(q!==queryId)return
   commits.push(...page)
-  const graph=lanes(commits,37)
+  const graph=lanes(commits,39)
   const scroll=more?list.scrollTop:0
   list.innerHTML=commits.map((c,i)=>{
     const ref=c.refs?.replace('HEAD -> ','')
     const message=`${graph[i]}${state.bookmarks?.includes(c.hash)?'<span class="bookmarked" title="已加书签">★</span>':''}${ref?`<span class="log-tag" title="${esc(c.refs)}">${icon('tag')}<span class="cut">${esc(ref)}</span></span>`:''}
       <span class="subject cut flex">${esc(c.subject||'（无标题）')}</span>
-      <span class="author cut">${esc(c.author)}</span><time class="cut">${esc(logDate(c.date))}</time>`
+      <span class="author">${avatar(c.author)}<span class="cut">${esc(c.author)}</span></span><time class="cut" title="${esc(date(c.date))}">${esc(logDate(c.date))}</time>`
     const hint=esc([c.subject,c.refs,c.author+' · '+date(c.date),c.hash].filter(Boolean).join('\n'))
     return `<div class="item history ${i===logIndex?'active':''} ${c.hash===state.head?'head':''}">${btn('log',message,'','entry',`aria-haspopup="menu" data-i="${i}" data-hash="${esc(c.hash)}" title="${hint}"`)}</div>`
   }).join('')||empty(state.head||state.branches.length?'没有匹配的提交':'尚无提交',scopeName(),'history')
@@ -543,11 +585,12 @@ function localTree(){
     const files=detailFiles.filter(f=>f.list===name)
     if(!files.length&&(!name||query))return ''
     const folded=hidden.has(group)
-    const hint=group==='untracked'?'右键加入版本控制':'右键提交、暂存、取消暂存或贮藏'
+    const hint=group==='untracked'?'右键加入版本控制或移到回收站':'右键提交、暂存、取消暂存或贮藏'
     const attrs=`aria-haspopup="menu" aria-expanded="${!folded}" title="${hint}"`
     const label=`<span class="cut">${esc(title)}</span><span class="group-count">${files.length} 个文件${name&&state.activeList===name?' · 默认目标':''}</span>`
     return `<section data-group="${esc(group)}"><div class="group">
       ${btn('group',label,folded?'right':'expand','plain flex',attrs)}
+      ${square('group-menu',title+'操作','more','aria-haspopup="menu"')}
       </div><div class="local-files" ${folded?'hidden':''}>${files.length?fileTree(files,state.name,-1,{local:true}):''}</div></section>`
   }).join('')
   list.innerHTML=groups||empty(query?'没有匹配的文件':'工作区干净','','ok')
@@ -557,26 +600,28 @@ function localTree(){
 }
 function showChanges(previous){
   const count=state.files.filter(f=>!f.conflict&&![' ','?'].includes(f.x)).length
-  const title=count?'提交暂存区全部 '+count+' 个文件':'右键文件或文件夹可暂存或直接提交'
+  const title=count?`提交暂存区全部 ${count} 个文件 (${commitShortcut})`:'右键文件或文件夹可暂存或直接提交'
   $('tools').innerHTML=`<div class="row">
-    <label class="search">${icon('search')}<input id="local-search" type="search" aria-label="筛选更改" placeholder="按文件名或路径筛选" value="${esc(localFilter)}"></label>
+    <label class="search">${icon('search')}<input id="local-search" type="search" aria-label="筛选更改" title="按文件名或路径筛选" placeholder="筛选文件" value="${esc(localFilter)}"></label>
     ${treeToggle(true,'目录','files')}${treeToggle(false,'目录','files')}
     ${square('list-create','新建更改列表','add')}
     ${square('file-op-patch-apply','应用补丁','files')}
-    ${btn('commit','提交'+(count?' ('+count+')':''),'commit','primary small',disabled(!count||state.operation||state.conflictCount)+` title="${title}"`)}</div>`
+    ${btn('commit','提交'+(count?' ('+count+')':''),'commit','primary small',disabled(!count||state.operation||state.conflictCount)+` title="${title}" aria-keyshortcuts="${modifier}+Enter"`)}</div>`
   return showLocalFiles(previous)
 }
 function showLocalFiles(previous){
   clearView()
   detail={hash:''}
   localTree()
-  const selected=detailFiles.find(f=>f.path===previous?.path&&f.staged===previous.staged)
-    ||detailFiles.find(f=>f.path===previous?.path)||detailFiles[0]
-  if(!selected){
+  if(!detailFiles.length){
     $('diff').innerHTML=empty(state.files.length?'没有匹配的文件':'没有本地更改','','ok')
     return
   }
-  selectRow($('list'),$('list').querySelector(`[data-do=file][data-i="${selected.index}"]`))
+  const selected=previous&&detailFiles.find(f=>f.path===previous.path)
+  if(!selected)return clearPreview()
+  const row=$('list').querySelector(`[data-do=file][data-i="${selected.index}"]`)
+  if(!row||row.closest('[hidden],details:not([open])'))return clearPreview()
+  selectRow($('list'),row)
   return openDiff(selected,'')
 }
 function writeChange(kind,data={}){
@@ -722,6 +767,7 @@ async function refresh(selection) {
   }
   const nextState=await api('status')
   if($('full-diff').open)zoomDiff(false)
+  if(state&&state.branch!==nextState.branch)clearView()
   state=nextState
   document.body.classList.remove('no-project')
   if(scope && scope!=='all' && !state.branches.some(b=>refName(b)===scope) && !state.tags?.some(t=>'refs/tags/'+t.name===scope)) scope=''
@@ -944,7 +990,7 @@ async function editList(key,b){
   showLocalFiles(currentFile)
   toast('更改列表已更新')
 }
-function pathMenu(button){
+function localTarget(button){
   const id=button.closest('[data-group]').dataset.group
   const group=id==='untracked'?'untracked':'tracked'
   const list=group==='tracked'?(id.startsWith('list:')?id.slice(5):''):undefined
@@ -952,8 +998,14 @@ function pathMenu(button){
   const folder=heading||button.matches('summary')
   const path=heading?'':folder?button.parentElement.dataset.path:detailFiles[button.dataset.i]?.path
   if(path===undefined)return
-  const files=scopeRows({group,path,folder,list})
-  const item=(key,label,glyph,inactive=false)=>btn(key,label,glyph,'plain',
+  return {group,path,folder,list,heading}
+}
+function pathMenu(button){
+  const target=localTarget(button)
+  if(!target)return
+  const {group,path,folder,list,heading}=target
+  const files=scopeRows(target)
+  const item=(key,label,glyph,inactive=false)=>btn(key,label,glyph,key==='file-op-trash'?'plain risky':'plain',
     `role="menuitem" data-scope="${group}" ${list===undefined?'':'data-list="'+esc(list)+'"'} data-path="${esc(path)}" data-folder="${folder}" ${disabled(inactive||(!['file-op-ours','file-op-theirs'].includes(key)&&(state.operation||state.conflictCount)))}`)
   const lists=item('list-create','新建更改列表…','add')+
     (state.changelists?.length&&files.length?item('list-move','移动到更改列表…','folder'):'')+
@@ -1135,7 +1187,14 @@ async function click(b) {
       document.body.classList.add('focused')
       if(currentFile===detailFiles[i])return
       return openDiff(detailFiles[i],'')
+    case 'group-menu':{
+      const button=b.closest('.group').querySelector('[data-do=group]')
+      const rect=b.getBoundingClientRect()
+      return openMenu(button,rect.right-24,rect.bottom+3)
+    }
     case 'group':{
+      selectRow($('list'),b)
+      if(detailFiles.length)clearPreview()
       const body=b.closest('[data-group]').querySelector('.local-files')
       body.hidden=!body.hidden
       b.setAttribute('aria-expanded',!body.hidden)
@@ -1252,6 +1311,20 @@ async function perform(task) {
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-do]')
+  if(b?.dataset.do==='theme'){
+    const root=document.documentElement
+    root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'
+    try { localStorage.setItem(themeKey,root.dataset.theme) } catch { /* Keep the choice for this panel. */ }
+    b.outerHTML=themeButton()
+    $('top').querySelector('[data-do=theme]').focus({preventScroll:true})
+    return
+  }
+  const folder=e.target.closest('.file-tree summary')
+  if(folder&&!busy){
+    selectRow($(tab==='changes'?'list':'intro'),folder)
+    clearPreview()
+    return
+  }
   if(menu.contains(e.target)&&['extra-actions','back-actions'].includes(b?.dataset.do)){
     const rect=menu.getBoundingClientRect()
     menu.innerHTML=logActions.menu(logActions.target(),b.dataset.do==='extra-actions')
@@ -1270,7 +1343,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.do==='open-source')return openSource()
   clearTimeout(delay)
   if(b.dataset.do==='log'&&(e.ctrlKey||e.metaKey||e.shiftKey))return Promise.resolve(selectCommits(b,e.shiftKey)).catch(err=>toast(err.message,true))
-  if(['detail-file','file','log','log-ref','stash-menu','next-file','prev-file','zoom-diff','ref-drawer','context','prev-change','next-change'].includes(b.dataset.do)){
+  if(['detail-file','file','log','log-ref','stash-menu','group-menu','next-file','prev-file','zoom-diff','ref-drawer','context','prev-change','next-change'].includes(b.dataset.do)){
     return click(b).catch(e=>toast(e.message,true))
   }
   perform(()=>click(b))
@@ -1337,6 +1410,16 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     return openMenu(button)
   }
+  if((e.key==='Delete'||(isMac&&e.key==='Backspace'))&&!e.repeat&&!e.isComposing&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&
+    tab==='changes'&&!$('full-diff').open&&e.target.closest('[data-group="untracked"]')){
+    const row=menuButton(e.target)
+    if(!row||state.operation||state.conflictCount)return
+    if(e.key==='Backspace'&&(row!==document.activeElement||row.isContentEditable))return
+    e.preventDefault()
+    const target=localTarget(row)
+    if(target)return perform(()=>fileActions.run('file-op-trash',scopeRows(target)))
+    return
+  }
   if(tab==='changes'&&!$('full-diff').open&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){
     e.preventDefault()
     if(!e.repeat)$('tools').querySelector('[data-do="commit"]')?.click()
@@ -1368,7 +1451,7 @@ document.addEventListener('keydown',e=>{
   }
 })
 
-const fileActions=createFileActions({api,writeChange,modal,esc,toast,refresh,copyValue,getState:()=>state})
+const fileActions=createFileActions({api,writeChange,modal,esc,toast,refresh,copyValue,getState:()=>state,icon,isMac})
 const logActions=createLogActions({
   get:()=>({state,commits,scope,fileFilter}),api,writeChange,modal,esc,short,toast,btn,refresh,copyValue,refName,remoteOf,updateTargets,openCommitLink,
   showComparison,goTo:jumpToCommit,switchBranch,renderTools:updateRail,favorite,

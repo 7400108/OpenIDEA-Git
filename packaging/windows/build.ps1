@@ -9,20 +9,18 @@ $framework = if ([Environment]::Is64BitOperatingSystem) { 'Framework64' } else {
 $compiler = Join-Path $env:WINDIR "Microsoft.NET\$framework\v4.0.30319\csc.exe"
 if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'Missing .NET Framework C# compiler.' }
 
-# Explicit package contents. Do not pick up tests, local settings or unrelated files.
-$plugin = @(
-    'plugin.json', 'package.json', 'mcp.json', 'link.mjs', 'server.mjs', '.codex-plugin/icon.svg',
-    'lib/actions.mjs', 'lib/commit-paths.mjs', 'lib/git.mjs', 'lib/html.mjs', 'lib/hunks.mjs',
-    'lib/projects.mjs', 'lib/read.mjs', 'lib/selection.mjs', 'lib/stash-paths.mjs',
-    'lib/ref-actions.mjs', 'lib/revision-actions.mjs', 'lib/integrate.mjs', 'lib/log-read.mjs',
-    'lib/file-actions.mjs', 'lib/preferences.mjs', 'public/file-actions.js',
-    'lib/batch.mjs', 'public/multi-log.js',
-    'public/app.js', 'public/bridge.js', 'public/diff.css', 'public/diff.js', 'public/graph.js',
-    'public/index.html', 'public/lanes.js', 'public/layout.js', 'public/log.css', 'public/style.css',
-    'public/trees.css', 'public/trees.js', 'public/log-actions.js',
-    'skills/git-panel/SKILL.md', 'skills/git-panel/agents/openai.yaml',
-    'third-party/openidea/LICENSE', 'third-party/openidea/NOTICE'
-)
+# Use the same explicit plugin contents as the macOS installer.
+$manifest = Join-Path $root 'packaging/plugin-files.txt'
+if ([IO.File]::GetAttributes($manifest) -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked package list.' }
+$plugin = @(Get-Content -LiteralPath $manifest -Encoding UTF8)
+$seen = @{}
+foreach ($entry in $plugin) {
+    if ($entry -notmatch '^(?:\.codex-plugin/)?(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$' -or $seen.ContainsKey($entry)) {
+        throw "Invalid or duplicate plugin file: $entry"
+    }
+    $seen[$entry] = $true
+}
+if (!$seen.ContainsKey('plugin.json')) { throw 'Missing plugin.json in package list.' }
 $files = @('.agents/plugins/marketplace.json', 'README.md', 'OPENIDEA-COMPARISON.md') + @($plugin | ForEach-Object { "plugins/openidea-git/$_" })
 foreach ($entry in $files) {
     $path = $root
@@ -41,9 +39,13 @@ if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9a-z.-]+)?$') { throw 'Invalid plugin
 function New-BranchIcon([string]$FileName) {
     $sizes = @(16,24,32,48,64,128,256)
     $writer = [IO.BinaryWriter]::new([IO.File]::Open($FileName,[IO.FileMode]::CreateNew))
-    $bg = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(17,118,102))
-    $mint = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(166,255,202))
-    $pen = [Drawing.Pen]::new([Drawing.Color]::White,2.7)
+    $bg = [Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Point]::new(8,0),[Drawing.Point]::new(32,40),[Drawing.Color]::FromArgb(88,213,255),[Drawing.Color]::FromArgb(51,86,232))
+    $blend = [Drawing.Drawing2D.ColorBlend]::new(3)
+    $blend.Colors = @([Drawing.Color]::FromArgb(88,213,255),[Drawing.Color]::FromArgb(20,140,255),[Drawing.Color]::FromArgb(51,86,232))
+    $blend.Positions = @(0,0.5,1)
+    $bg.InterpolationColors = $blend
+    $mint = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(181,250,255))
+    $pen = [Drawing.Pen]::new([Drawing.Color]::White,2.9)
     $outline = [Drawing.Drawing2D.GraphicsPath]::new()
     try {
         $outline.AddArc(0,0,22,22,180,90)

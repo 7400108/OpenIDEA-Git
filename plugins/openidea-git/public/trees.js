@@ -4,7 +4,9 @@ const esc = text => String(text ?? '').replace(/[&<>"']/g, ch => ({
 
 const paths = {
   arrow:'M7 5l5 5-5 5',
-  folder:'M2 5a2 2 0 0 1 2-2h3l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 7.5h16',
+  image:'M4 2h12q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V4q0-2 2-2zM2 14l5-5 4 4 2-2 5 5M14 6.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  data:'M3 5a7 3 0 1 1 14 0 7 3 0 1 1-14 0v10a7 3 0 0 0 14 0V5M3 10a7 3 0 0 0 14 0',
+  config:'M2 5h6m5 0h5M2 15h3m5 0h8M8 5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M5 15a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
   head:'M1 10h6m6 0h6M7 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   branch:'M5 7v6m0 0c0-4 10-1 10-6M2.5 4.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M2.5 15.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M12.5 4.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
   local:'M2 5q0-2 2-2h12q2 0 2 2v7q0 2-2 2H4q-2 0-2-2zM10 14v3m-4 0h8',
@@ -19,11 +21,22 @@ const paths = {
   file:'M4 2h8l4 4v12H4zM12 2v5h4M7 10h6M7 13h4'
 }
 function glyph(kind) {
+  if(kind==='folder')return '<svg class="gt-folder" aria-hidden="true" viewBox="0 0 20 20">'+
+    '<path fill="currentColor" d="M1 5a2 2 0 0 1 2-2h4l2.2 2H17a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2Z"/>'+
+    '<rect fill="#f3fcff" x="2" y="6" width="16" height="8" rx="1"/>'+
+    '<rect class="folder-front" x="1" y="7" width="18" height="10" rx="2"/></svg>'
   return `<svg class="gt-${kind}" aria-hidden="true" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${paths[kind]}"/></svg>`
 }
 function fileIcon(name) {
   const ext=name.slice(name.lastIndexOf('.')+1).toLowerCase()
   if (ext==='java') return glyph('java')
+  if (['png','svg','jpg','jpeg','webp','ico','gif','avif','heic'].includes(ext))return glyph('image')
+  if (['db','sql','sqlite'].includes(ext))return glyph('data')
+  if (['yml','yaml','ini','toml','properties','gitignore','env'].includes(ext))return glyph('config')
+  if (['kt','py','go','rs','md','vue','swift','dart','sh','rb','php'].includes(ext)){
+    const label={swift:'Sw',dart:'Da',php:'P',vue:'V'}[ext]||ext.toUpperCase()
+    return `<span class="gt-lang gt-${ext}" aria-hidden="true">${label}</span>`
+  }
   if (ext==='css'||ext==='wxss') return glyph('css')
   if (name==='package.json') return glyph('package')
   if (name==='package-lock.json') return glyph('lock')
@@ -34,7 +47,7 @@ function fileIcon(name) {
   }
   if (['js','mjs','cjs'].includes(ext)) return '<span class="gt-js" aria-hidden="true">JS</span>'
   if (['ts','mts','cts'].includes(ext)) return '<span class="gt-ts" aria-hidden="true">TS</span>'
-  return glyph(['kt','py','go','rs','html','xml','vue','wxml'].includes(ext)?'code':'file')
+  return glyph(['html','xml','wxml','jsx','scss','less','h','cpp','c','cs'].includes(ext)?'code':'file')
 }
 
 const order = new Intl.Collator('zh-CN', { numeric:true, sensitivity:'base' })
@@ -140,7 +153,7 @@ export function changeRows(files) {
   return tracked.concat(untracked).map((row,index)=>({...row,index}))
 }
 
-export function fileTree(files, repoName, selectedIndex=0, {local=false,branch=''}={}) {
+export function fileTree(files, repoName, selectedIndex=-1, {local=false,branch=''}={}) {
   const entries=files.map((f,index)=>({...f,index:local?f.index:index,rank:3}))
   const html=group(repoName,entries,(file,depth)=>{
     const {name,oldPath,path,index}=file
