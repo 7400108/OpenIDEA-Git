@@ -1,4 +1,10 @@
 import { git, checkPath, checkHash } from './git.mjs'
+import { revisionAction, revisionKinds } from './revision-actions.mjs'
+import { refAction, refKinds } from './ref-actions.mjs'
+import { integrate, integrateKinds } from './integrate.mjs'
+import { fileKinds, fileAction } from './file-actions.mjs'
+import { batchKinds, batchAction } from './batch.mjs'
+import { setPreference, changeList } from './preferences.mjs'
 import { status, checkWorkFile } from './read.mjs'
 import { stageHunk } from './hunks.mjs'
 import { pathActions, selectedAction } from './selection.mjs'
@@ -7,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const stale = '仓库已发生变化，请刷新后重试'
+export const logKinds = [...refKinds, ...revisionKinds, ...integrateKinds, ...fileKinds, ...batchKinds, 'logPreference','changeList']
 function requireState(ok, message = stale) {
   if (!ok) throw new Error(message)
 }
@@ -32,10 +39,86 @@ export async function compare(root, d) {
   return {left, right, stat, log}
 }
 
+// Limit both manual and background fetches to this remote's tracking namespace.
+// Passing explicit refspecs plus an empty refmap prevents opportunistic writes
+// to other destinations (e.g. a configured mirror's local branches).
+export async function fetchRemote(run, s, remote, branch) {
+  requireState(validName(remote) && s.remotes.includes(remote), '远端无效')
+  const prefix = 'refs/remotes/' + remote + '/'
+  const [mapping, mirror, symbolic] = await Promise.all([
+    run(['config', '--get-all', 'remote.' + remote + '.fetch'], {allow:[0,1]}),
+    run(['config', '--bool', '--get', 'remote.' + remote + '.mirror'], {allow:[0,1]}),
+    run(['for-each-ref', '--format=%(symref)', prefix])
+  ])
+  requireState(mirror.trim() !== 'true', '面板不支持抓取镜像仓库')
+  requireState(symbolic.split(/\r?\n/).every(ref => !ref || ref.startsWith(prefix)), '远程符号引用指向其他命名空间，已停止抓取')
+  let specs = mapping.split(/\r?\n/).filter(Boolean)
+  requireState(specs.some(spec => !spec.startsWith('^')) && specs.every(spec =>
+    spec.startsWith('^') || (/^\+?refs\/heads\//.test(spec) && spec.split(':')[1]?.startsWith(prefix))
+  ), '远端的抓取配置不受支持，仅允许抓取到该远端的跟踪分支')
+  if (branch) {
+    const ref = 'refs/remotes/' + branch.upstream
+    requireState(ref.startsWith(prefix) && branch.upstreamSource.startsWith('refs/heads/'), '不支持此上游分支的跟踪配置')
+    // Asking for this exact ref fails if it was deleted, even with stale cached tracking refs.
+    specs = ['+' + branch.upstreamSource + ':' + ref]
+  }
+  try {
+    await run(['fetch', '--no-prune', '--no-prune-tags', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules',
+      '--refmap=', remote, ...specs])
+  } catch (error) {
+    if (branch && /couldn't find remote ref/i.test(error.message)) throw new Error('远程分支不存在或已删除，未更新本地分支')
+    throw new Error('抓取远端失败，请检查网络、远端和访问权限。\n' + error.message)
+  }
+  return {}
+}
+
+async function updateBranch(root, run, s, d) {
+  function selected(state) {
+    const b = existingBranch(state, {name:d.name, hash:d.hash})
+    requireState(b.hash === d.hash && b.upstream === d.upstream)
+    requireState(b.upstreamRemote && b.upstream, '该分支尚未跟踪远程分支')
+    requireState(b.current || !b.inWorktree, '该分支正在其他工作树中使用，请在对应工作树中更新')
+    return b
+  }
+  const b = selected(s)
+  await fetchRemote(run, s, b.upstreamRemote, b)
+  // The network operation may take a while. Revalidate both HEAD and the
+  // selected (possibly non-current) branch before advancing either one.
+  const fresh = await status(root)
+  requireState(fresh.head === s.head && fresh.branch === s.branch && !fresh.operation && !fresh.files.some(f => f.conflict))
+  const local = selected(fresh)
+  requireState(local.upstreamRemote === b.upstreamRemote && local.upstreamSource === b.upstreamSource)
+  const target = fresh.branches.find(row => row.remote && row.name === local.upstream)
+  requireState(target && !local.upstreamMissing, '未找到远程跟踪分支，请检查上游设置')
+  if (!local.behind) return {updated:false, count:0}
+  requireState(!local.ahead, '本地与远程分支已分叉，无法快进更新，请手动合并或变基')
+  const hash = checkHash(target.hash)
+  if (local.current) {
+    requireState(!fresh.files.some(f => f.x !== '?'), '当前分支有未提交的改动，请先提交或贮藏')
+    try {
+      await run(['merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', hash])
+    } catch (error) {
+      if (/would be overwritten|would be removed/i.test(error.message)) {
+        throw new Error('更新会覆盖本地文件，请先备份或移走同名文件。\n' + error.message)
+      }
+      throw new Error('快进更新失败，请检查仓库状态。\n' + error.message)
+    }
+  } else {
+    await run(['update-ref', '--no-deref', '-m', '快进更新自 ' + local.upstream,
+      'refs/heads/' + local.name, hash, checkHash(local.hash)])
+  }
+  return {updated:true, count:local.behind}
+}
+
 export async function action(root, d) {
   const run = (args, opts) => git(root, args, opts)
   const s = await status(root)
   requireState(s.head === d.head && s.branch === d.branch)
+  if (d.kind === 'logPreference') return setPreference(root, d)
+  if (d.kind === 'changeList') return changeList(root,s,d)
+  if (fileKinds.includes(d.kind)) return fileAction(root, s, d)
+  if (batchKinds.includes(d.kind)) return batchAction(root, s, d)
+  if (revisionKinds.includes(d.kind)) return revisionAction(root, s, d)
   const conflicts = s.files.some(f => f.conflict)
   const {kind, name, remote, message} = d
   if (kind === 'stage' || kind === 'unstage') {
@@ -56,7 +139,11 @@ export async function action(root, d) {
       {input: [...paths].join('\0') + '\0'})
     return {}
   }
+  if (kind === 'fetch') return fetchRemote(run, s, remote)
   requireState(!s.operation && !conflicts, '请在仓库中完成当前 Git 操作并解决冲突后继续')
+  if (refKinds.includes(kind)) return refAction(root, s, d)
+  if (integrateKinds.includes(kind)) return integrate(root, s, d)
+  if (kind === 'updateBranch') return updateBranch(root, run, s, d)
   if (kind === 'previewPaths' || pathActions.includes(kind)) return selectedAction(root,s,d)
   if (kind === 'hunk') return stageHunk(root,d)
   if (kind === 'previewCommit' || kind === 'commit') {
@@ -136,12 +223,8 @@ export async function action(root, d) {
         throw new Error('贮藏已应用，但未能删除记录，请勿重复应用。\n' + error.message)
       }
     }
-  } else if (['fetch', 'pull', 'previewPush', 'push'].includes(kind)) {
+  } else if (['pull', 'previewPush', 'push'].includes(kind)) {
     requireState(validName(remote) && s.remotes.includes(remote), '远端无效')
-    if (kind === 'fetch') {
-      await run(['fetch', '--no-prune', '--no-recurse-submodules', remote])
-      return {}
-    }
     requireState(s.head && validName(s.branch), '请先切换到有提交的本地分支')
     const tracking = remote + '/' + s.branch
     requireState(!s.upstream || s.upstream === tracking, '仅支持同步同名上游分支，请检查跟踪关系')

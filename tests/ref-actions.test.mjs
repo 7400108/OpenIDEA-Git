@@ -1,0 +1,212 @@
+import {after, test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {dirname, join, resolve} from 'node:path'
+
+const tmp = mkdtempSync(join(resolve(tmpdir()), 'openidea-refs-'))
+assert.equal(dirname(tmp), resolve(tmpdir()))
+after(() => rmSync(tmp, {recursive:true, force:true, maxRetries:3}))
+const original = process.env
+after(() => {process.env = original})
+process.env = {
+  ...Object.fromEntries(Object.entries(original).filter(([key]) => !/^GIT_/i.test(key))),
+  GIT_CONFIG_GLOBAL:join(tmp, 'empty'), GIT_CONFIG_NOSYSTEM:'1', GIT_ALLOW_PROTOCOL:'file',
+  GIT_AUTHOR_NAME:'测试', GIT_COMMITTER_NAME:'测试',
+  GIT_AUTHOR_EMAIL:'test@example.invalid', GIT_COMMITTER_EMAIL:'test@example.invalid'
+}
+const {git} = await import('../plugins/openidea-git/lib/git.mjs')
+const {status} = await import('../plugins/openidea-git/lib/read.mjs')
+const {refAction} = await import('../plugins/openidea-git/lib/ref-actions.mjs')
+
+async function fixture() {
+  const root = mkdtempSync(join(tmp, '工作区-')), bare = root + '.git'
+  const run = async (...args) => (await git(root, args)).trim()
+  const remote = async (...args) => (await git(bare, args)).trim()
+  await run('init', '-q', '-b', 'main')
+  await run('init', '--bare', '-b', 'main', bare)
+  await run('remote', 'add', 'origin', bare)
+  writeFileSync(join(root,'说明.txt'), '初始内容\n')
+  await run('add', '说明.txt')
+  await run('commit', '-qm', '初始化分支和标签')
+  const first = await run('rev-parse', 'HEAD')
+  await run('commit', '-q', '--allow-empty', '-m', '新增第二次提交')
+  const head = await run('rev-parse', 'HEAD')
+  const apply = async (kind, name, fields = {}) =>
+    refAction(root, await status(root), {kind, name, hash:head, ...fields})
+  return {root, bare, run, remote, first, head, apply}
+}
+
+test('从历史新建并切换分支，拒绝非法名称、重复名称、失效提交和占用的工作树', async () => {
+  const {root,run,apply,first,head} = await fixture()
+  const branch = 'codex/功能'
+  await apply('createBranch', branch, {hash:first})
+  assert.equal(await run('branch','--show-current'), 'main')
+  assert.equal(await run('rev-parse',branch), first)
+  await assert.rejects(apply('createBranch',branch), /已存在/)
+  await assert.rejects(apply('createBranch','-d'), /无效/)
+  await assert.rejects(apply('renameBranch',branch,{hash:first,target:'@{-1}'}), /无效/)
+  await assert.rejects(apply('deleteBranch',branch), /变化/)
+  await assert.rejects(apply('deleteBranch','main',{force:true,confirm:'main'}), /当前分支/)
+  const snapshot=await status(root)
+  await run('branch','-f',branch,head)
+  await assert.rejects(refAction(root,snapshot,{kind:'deleteBranch',name:branch,hash:first,force:true,confirm:branch}), /变化/)
+  assert.equal(await run('rev-parse',branch),head)
+  await run('branch','-f',branch,first)
+  await apply('renameBranch',branch,{hash:first,target:'功能/更名'})
+  await run('worktree','add','-q',root + '-worktree','功能/更名')
+  await assert.rejects(apply('deleteBranch','功能/更名',{hash:first,force:true,confirm:'功能/更名'}), /其他工作树/)
+  await assert.rejects(apply('renameBranch','功能/更名',{hash:first,target:'不允许'}), /其他工作树/)
+  await apply('createBranch','测试切换',{checkout:true})
+  await apply('renameBranch','测试切换',{target:'已更名'})
+  assert.equal(await run('branch','--show-current'),'已更名')
+  assert.equal(await run('rev-parse','HEAD'),head)
+  await run('switch','-q','main')
+  await apply('deleteBranch','已更名')
+  assert.equal(await run('branch','--list','已更名'),'')
+})
+
+test('设置和取消跟踪，分支必须同时合入当前分支和上游，强制删除须二次确认', async () => {
+  const {run,apply,first,head} = await fixture()
+  await run('push','-q','origin',first+':refs/heads/旧版')
+  await apply('createBranch','本地')
+  const track = {target:'origin/旧版', targetHash:first, upstream:''}
+  await assert.rejects(apply('setUpstream','本地',{...track,targetHash:head}), /已变化/)
+  await apply('setUpstream','本地',track)
+  assert.equal(await run('rev-parse','本地@{upstream}'),first)
+  await assert.rejects(apply('deleteBranch','本地'), /尚未合并/)
+  await assert.rejects(apply('unsetUpstream','本地',{upstream:''}), /跟踪关系已变化/)
+  await apply('unsetUpstream','本地',{upstream:track.target})
+  await apply('deleteBranch','本地')
+  await run('switch','-qc','独立')
+  await run('commit','--allow-empty','-qm','未合并的内容')
+  const hash = await run('rev-parse','HEAD')
+  await run('switch','-q','main')
+  await assert.rejects(apply('deleteBranch','独立',{hash}), /尚未合并/)
+  await assert.rejects(apply('deleteBranch','独立',{hash, force:true,confirm:'其他'}), /完整分支名/)
+  assert.equal(await run('rev-parse','独立'), hash)
+  await apply('deleteBranch','独立',{hash,force:true,confirm:'独立'})
+  assert.equal(await run('branch','--list','独立'),'')
+})
+
+test('轻量与附注标签保留对象身份，推送不带其他标签，拒绝覆盖或删除已变化的标签', async () => {
+  const {root,run,remote,apply,head,first} = await fixture()
+  const name = '发布/一', ref = 'refs/tags/' + name
+  await assert.rejects(apply('createTag','--force'), /标签名无效/)
+  await apply('createTag','轻量',{hash:first})
+  assert.equal(await run('rev-parse','refs/tags/轻量'),first)
+  await apply('createTag',name,{message:'附注说明\n第二行'})
+  const tagObject = await run('rev-parse',ref)
+  const tag = (await status(root)).tags.find(t=>t.name===name)
+  assert.deepEqual([tag.object,tag.hash,tag.subject],[tagObject,head,'附注说明 第二行'])
+  await assert.rejects(apply('createTag',name), /已存在/)
+  await assert.rejects(apply('deleteTag',name,{tagObject:head}), /变化/)
+  const publish = {remote:'origin',confirm:'origin/'+name,tagObject}
+  await assert.rejects(apply('pushTag',name,{...publish,confirm:''}), /确认/)
+  await run('config','push.followTags','true')
+  await apply('pushTag',name,publish)
+  assert.equal(await remote('rev-parse',ref),tagObject)
+  assert.equal(await remote('tag','--list'),name)
+  await remote('update-ref',ref,head)
+  await assert.rejects(apply('pushTag',name,publish), /变化/)
+  await assert.rejects(apply('deleteRemoteTag',name,publish), /变化/)
+  assert.equal(await remote('rev-parse',ref),head)
+  await remote('update-ref',ref,tagObject)
+  await apply('deleteRemoteTag',name,publish)
+  assert.equal(await remote('tag','--list'),'')
+  assert.equal(await run('rev-parse',ref),tagObject)
+  await apply('deleteTag',name,{tagObject})
+  assert.equal(await run('tag','--list'),'轻量')
+  assert.equal(await run('rev-parse','HEAD'),head)
+})
+
+test('删除远程分支拒绝镜像、多个推送目标和远端更新，仅删除按名确认的远程分支', async () => {
+  const {run,remote,bare,apply,head,first} = await fixture()
+  const branch='功能/版本', ref='refs/heads/'+branch, name='origin/'+branch
+  const remove = params => apply('deleteRemoteBranch',name,{remote:'origin',confirm:name,...params})
+  await run('branch',branch)
+  await run('push','-q','origin','main',branch)
+  await assert.rejects(remove({remote:'其他'}), /变化/)
+  await assert.rejects(remove({confirm:branch}), /完整/)
+  await run('config','remote.origin.mirror','true')
+  await assert.rejects(remove(),/镜像/)
+  await run('config','--unset','remote.origin.mirror')
+  await run('config','--add','remote.origin.pushurl',bare)
+  await run('config','--add','remote.origin.pushurl',bare+'-2')
+  await assert.rejects(remove(), /多个推送地址/)
+  await run('config','--unset-all','remote.origin.pushurl')
+  await run('symbolic-ref','refs/remotes/origin/其他','refs/heads/main')
+  await assert.rejects(remove(), /符号引用/)
+  await run('symbolic-ref','--delete','refs/remotes/origin/其他')
+  await run('config','remote.origin.fetch','+refs/heads/*:refs/heads/*')
+  await assert.rejects(remove(), /远端映射/)
+  await run('config','remote.origin.fetch','+refs/heads/*:refs/remotes/origin/*')
+  await remote('update-ref',ref,first)
+  await assert.rejects(remove(), /变化/)
+  assert.equal(await remote('rev-parse',ref), first)
+  await remote('update-ref',ref,head)
+  await remove()
+  assert.equal(await remote('branch','--list',branch),'')
+  assert.equal(await remote('rev-parse','refs/heads/main'), head)
+  assert.equal(await run('rev-parse',ref),head)
+  assert.equal(await run('branch','-r','--list',name),'')
+})
+
+test('远端管理仅接受普通地址，隐藏认证信息，配置变化后拒绝更名、修改和删除', async () => {
+  const {run,apply} = await fixture()
+  const list = async name => (await apply('listRemotes')).remotes.find(r => r.name === name)
+  const name = '第二个.远端'
+  for (const url of ['ext::helper', 'file:///tmp', 'https://fake-user@example.invalid/x', 'https://host/x?key=fake']) {
+    await assert.rejects(apply('addRemote',name,{url}), /请输入/)
+  }
+  await run('config','url.ext::fake.insteadOf','https://redirect.invalid/')
+  await assert.rejects(apply('addRemote',name,{url:'https://redirect.invalid/repo'}), /重写/)
+  assert.equal(await run('remote'),'origin')
+  const url='https://example.invalid/team/app.git'
+  await apply('addRemote',name,{url})
+  const original = await list(name)
+  assert.equal(original.url,url)
+  const ssh='ssh://git@example.invalid:2222/team/app.git'
+  await apply('setRemoteUrl',name,{stamp:original.stamp,url:ssh})
+  const next=await list(name)
+  assert.equal(next.url,ssh)
+  assert.notEqual(next.stamp,original.stamp)
+  await assert.rejects(apply('renameRemote',name,{stamp:original.stamp,target:'新名'}), /已变化/)
+  await apply('renameRemote',name,{stamp:next.stamp,target:'新名'})
+  const renamed=await list('新名')
+  assert.equal(renamed.url,ssh)
+  await run('remote','set-url','新名','https://fixture:only-for-test@example.invalid/demo.git?k=hidden-value#frag')
+  const hidden=await list('新名')
+  assert.equal(hidden.url,'https://example.invalid/demo.git')
+  assert.doesNotMatch(JSON.stringify(hidden), /only-for-test|fixture|hidden-value|frag/)
+  await assert.rejects(apply('removeRemote','新名',{stamp:renamed.stamp,confirm:'新名'}), /已变化/)
+  await assert.rejects(apply('setRemoteUrl','新名',{stamp:renamed.stamp,url}), /已变化/)
+  await assert.rejects(apply('removeRemote','新名',{stamp:hidden.stamp,confirm:'其他'}), /完整远端名/)
+  await apply('removeRemote','新名',{stamp:hidden.stamp,confirm:'新名'})
+  assert.equal(await run('remote'),'origin')
+})
+
+test('只撤销本工作树最近一次删除，不覆盖新引用，原样保留跟踪关系和附注标签对象', async () => {
+  const {run,apply,head,first} = await fixture()
+  const undo=stamp=>apply('restoreRef',undefined,{stamp})
+  await run('push','-q','origin','main')
+  await run('branch','--track','功能','origin/main')
+  const {restore} = await apply('deleteBranch','功能')
+  await assert.rejects(undo('伪造'), /失效/)
+  await undo(restore)
+  assert.equal(await run('rev-parse','功能'),head)
+  assert.equal(await run('rev-parse','--abbrev-ref','功能@{upstream}'),'origin/main')
+  await assert.rejects(undo(restore), /失效/)
+  const previous=await apply('deleteBranch','功能')
+  await apply('createTag','测试标签',{message:'标签说明'})
+  const tagObject=await run('rev-parse','refs/tags/测试标签')
+  const current=await apply('deleteTag','测试标签',{tagObject})
+  await assert.rejects(undo(previous.restore), /失效/)
+  await run('tag','测试标签',first)
+  await assert.rejects(undo(current.restore), /未覆盖/)
+  assert.equal(await run('rev-parse','refs/tags/测试标签'),first)
+  await run('tag','-d','测试标签')
+  await undo(current.restore)
+  assert.equal(await run('rev-parse','refs/tags/测试标签'),tagObject)
+  await assert.rejects(undo(current.restore), /失效/)
+})

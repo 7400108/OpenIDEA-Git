@@ -29,6 +29,29 @@ test('分支、远程和标签按完整引用筛选，当前分支置顶并与�
   assert.match(refTree([],[],''),/data-ref="" aria-pressed="true"/)
 })
 
+test('本地分支显示同步差距，更新按钮独立于日志筛选，失效上游只显示提示', () => {
+  const tracked={upstream:'origin/main',upstreamRemote:'origin',behind:12,ahead:2}
+  const html=refTree([
+    {...tracked,name:'功能/购物车',current:true},
+    {...tracked,name:'仅领先',behind:0},
+    {...tracked,name:'缺失',upstreamMissing:true},
+    {...tracked,name:'本地',upstream:''},
+    {...tracked,name:'本地跟踪',upstream:'main',upstreamRemote:''},
+    {...tracked,name:'origin/main',remote:true}
+  ],[],'refs/heads/功能/购物车')
+  assert.equal(html.match(/data-do="update-branch"/g).length,1)
+  assert.match(html,/data-do="log-ref" data-ref="refs\/heads\/功能\/购物车" aria-pressed="true"[^>]*aria-current="true"/)
+  assert.match(html,/<\/button><div class="gt-sync"><button class="gt-pull" data-do="update-branch" data-ref="refs\/heads\/功能\/购物车"[^>]*>↙12<\/button>/)
+  assert.equal(html.match(/>↗2<\/span>/g).length,2)
+  assert.match(html,/未推送到 origin\/main/)
+  assert.match(html,/12 个提交（未更新）/)
+  assert.match(html,/class="gt-missing" title="找不到上游分支 origin\/main">上游失效/)
+  assert.doesNotMatch(refTree([{...tracked,name:'已同步',ahead:0,behind:0}]),/gt-sync/)
+  const escaped=refTree([{...tracked,name:'a"<b',upstream:'origin/"<script>'}])
+  assert.doesNotMatch(escaped,/<script>|a"<b/)
+  assert.match(escaped,/更新分支 a&quot;&lt;b · 落后 origin\/&quot;&lt;script&gt; 12 个提交/)
+})
+
 test('合并单路径目录、统计嵌套文件数、排序后依然使用原始文件索引', () => {
   const files=[
     {path:'README',status:'M'}, {path:'app/src/dao/B.java',oldPath:'b.old',status:'R'},

@@ -12,8 +12,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("OpenIDEA Git 安装程序")]
 [assembly: AssemblyProduct("OpenIDEA Git for Codex")]
-[assembly: AssemblyVersion("1.1.0.11")]
-[assembly: AssemblyInformationalVersion("1.1.0-preview.11")]
+[assembly: AssemblyVersion("1.1.0.13")]
+[assembly: AssemblyInformationalVersion("1.1.0-preview.13")]
 
 internal static class Installer
 {

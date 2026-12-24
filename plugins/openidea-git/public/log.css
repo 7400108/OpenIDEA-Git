@@ -1,9 +1,43 @@
 .git-tree :is(.gt-leaf,summary).menu-target {outline:1px solid var(--accent);outline-offset:-1px;background:var(--hover)}
+.entry.menu-target {outline:1px solid var(--accent);outline-offset:-1px;background:var(--hover)}
+.bookmarked {color:var(--amber);margin-right:5px}
+.item.history.multi-selected {background:var(--active);box-shadow:inset 2px 0 var(--accent)}
+.multi-selected .subject {color:var(--accent)}
+#branch-menu button.risky,#branch-menu button.risky .icon {color:var(--red)}
+#branch-menu button.risky:is(:hover,:focus-visible) {background:var(--redbg)}
+#branch-menu .menu-label code,.log-target code,#plan code {color:var(--accent)}
+#branch-menu :is([data-do=extra-actions],[data-do=main-actions]) {color:var(--accent)}
+#branch-menu:has([data-do=extra-actions]) button {padding:5px 10px}
+#branch-menu .menu-label {max-width:min(282px,calc(100vw - 38px))}
+.log-target {display:flex;gap:10px;align-items:baseline;padding:10px 12px;background:var(--hover);border-radius:10px;overflow-wrap:anywhere}
+.log-target strong {font-size:13px;font-weight:550}
+.operation-actions {display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:5px;vertical-align:middle}
+.operation-actions button {padding:2px 8px;font-size:12px}
+#modal:has(:is(#plan,.source-preview)) {width:min(840px,96vw)}
+#modal .source-preview {max-height:56vh;white-space:pre;tab-size:4;overflow:auto;font:12px/1.6 Consolas,monospace}
+#plan {max-height:55vh;overflow:auto}
+#plan [data-step] {padding:7px;border-bottom:1px solid var(--line)}
+#plan .row {display:flex;align-items:center;gap:6px}
+#plan .flex {flex:1;min-width:0}
+#prompt #plan select {width:auto;min-width:88px;padding:5px 8px}
+#plan textarea {min-height:60px;margin-top:6px}
+#mode-tip {border-left:3px solid var(--amber);padding:4px 10px}
 #branch-menu {position:fixed;z-index:20;min-width:min(198px,90vw);max-width:min(310px,calc(100vw - 10px));max-height:calc(100dvh - 10px);overflow:auto;padding:6px;border:1px solid var(--outline);border-radius:14px;background:var(--paper);box-shadow:var(--float)}
 #branch-menu .menu-label {padding:4px 9px 7px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);margin-bottom:4px}
 #branch-menu button {width:100%;justify-content:flex-start;font-size:13px;gap:10px;padding:7px 10px;border-radius:8px;font-weight:400}
 #branch-menu button:focus-visible {outline:none;background:var(--active);color:var(--accent)}
 #branch-menu .icon {color:var(--muted)}
+#branch-menu [data-do=update-branch] .icon {color:var(--accent)}
+#branch-menu [data-do=update-branch] .count {background:var(--active);color:var(--accent);margin-left:auto}
+.sync-branches {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center;padding:12px 14px;border-radius:11px;background:var(--subtle);border:1px solid var(--line);overflow-wrap:anywhere}
+.sync-branches span {font-size:12px;color:var(--muted)}
+.sync-branches b:last-child {color:var(--accent)}
+#references .rail [data-do=fetch].fetch-error:enabled {color:var(--amber);background:color-mix(in srgb,var(--amber) 9%,transparent)}
+#references .rail [aria-busy=true] {color:var(--accent)}
+@media(prefers-reduced-motion:no-preference) {
+  .rail [aria-busy=true] .icon {animation:fetch-pulse .8s ease-in-out infinite alternate}
+  @keyframes fetch-pulse {to{opacity:.42;translate:-1px 1px}}
+}
 #branch-menu [data-do=drop-stash],#branch-menu [data-do=drop-stash] .icon {color:var(--red)}
 #branch-menu [data-do=drop-stash]:is(:hover,:focus-visible) {background:var(--redbg)}
 #list [data-do=stash-menu] {color:var(--muted)}
@@ -23,11 +57,15 @@ body[data-tab=stashes] main {
 body[data-tab=history] main {
   --history-listing:clamp(292px,calc(39vw - 80px),930px);
   --history-intro:clamp(184px,calc(11vw + 64px),380px);
-  grid-template-columns:var(--history-references,clamp(176px,calc(29vw - 168px),555px)) var(--history-listing) var(--history-intro) minmax(0,1fr);
+  grid-template-columns:var(--history-references,clamp(196px,calc(29vw - 138px),555px)) var(--history-listing) var(--history-intro) minmax(0,1fr);
 }
 body:is([data-tab=history],[data-tab=stashes]) #viewer {display:contents}
-body[data-tab=history] #references {display:flex;flex-direction:column;min-width:0;overflow:hidden;border-right:1px solid var(--line);background:var(--subtle)}
-#references .rail {display:flex;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);gap:2px;padding:6px 8px}
+body[data-tab=history] #references {display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:var(--bar) minmax(0,1fr);min-width:0;overflow:hidden;border-right:1px solid var(--line);background:var(--subtle)}
+#references .rail {grid-area:1/1/3/2;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;border-right:1px solid var(--line);gap:3px;padding:9px 3px}
+#references .rail [role=separator] {width:17px;flex:none;height:1px;background:var(--line);margin:4px 0}
+#references .rail [data-do=fetch]:enabled {color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,transparent)}
+#references .rail [data-do=fetch]:enabled:hover {background:color-mix(in srgb,var(--blue) 16%,transparent)}
+#references .rail [data-do=fetch] .icon {width:18px;height:18px;stroke-width:1.9}
 .rail button,.file-tools button,.diff-tools button,#tools .square,.ref-search .square {color:var(--muted);width:28px;height:29px;border-radius:8px}
 .rail .icon,.file-tools .icon,.diff-tools .icon,.log-toolbar .icon {width:16px;height:16px;stroke-width:1.75}
 .ref-search,.log-toolbar,.file-tools,.diff-tools {height:var(--bar);display:flex;align-items:center;flex:none;gap:3px;padding:6px 10px;border-bottom:1px solid var(--line)}
@@ -211,6 +249,10 @@ body.busy #full-diff #diff {pointer-events:none}
  .history .log-tag {display:none}
 }
 @container listing (max-width:345px) {
+ body[data-tab=changes] #tools {height:auto}
+ body[data-tab=changes] #tools>.row {flex-wrap:wrap;row-gap:5px}
+ body[data-tab=changes] #tools .search {flex:1 0 100%}
+ body[data-tab=changes] #tools [data-do=commit] {margin-left:auto}
  .history time {display:none}
  .history .author {width:21%}
  .log-toolbar .scope {max-width:33%}
@@ -225,7 +267,7 @@ body.busy #full-diff #diff {pointer-events:none}
 @media(max-width:1039px) {
  body[data-tab=history] main {--history-references:0px!important;--history-listing:max(268px,34vw);--history-intro:max(185px,21vw)}
  body[data-tab=history] #references,body[data-tab=history]:not(.no-project) .resize[data-resize=references] {display:none}
- body[data-tab=history].refs-open #references {display:flex;position:absolute;border-radius:0 14px 14px 0;inset:0 auto 0 0;width:min(345px,85vw);background:var(--paper);z-index:5;box-shadow:4px 4px 18px #0b122526}
+ body[data-tab=history].refs-open #references {display:grid;position:absolute;border-radius:0 14px 14px 0;inset:0 auto 0 0;width:min(345px,85vw);background:var(--paper);z-index:5;box-shadow:4px 4px 18px #0b122526}
  .log-toolbar [data-do=ref-drawer] {display:flex}
  #top .repo,#top .current {font-size:12px;gap:4px;padding-inline:6px}
  #top .current .icon:last-child,#top .repo .icon:last-child {display:none}

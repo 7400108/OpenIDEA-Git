@@ -101,6 +101,33 @@
   margin-left:auto;
 }
 .ref-tree .gt-leaf.active .gt-note {background:var(--edge)}
+.gt-tracked {display:flex;align-items:center;border-radius:7px;position:relative}
+.gt-tracked:has(.gt-leaf:hover) {background:var(--hover)}
+.gt-tracked:has(.gt-leaf.active) {background:var(--active)}
+.git-tree .gt-tracked .gt-leaf {width:auto;flex:0 1 auto;--limit:max(var(--step),100% - 196px);padding-right:3px}
+.gt-tracked .gt-leaf::after {content:"";position:absolute;inset:0}
+.gt-sync {display:flex;align-items:center;gap:1px;flex:none;position:relative}
+.gt-sync > * {
+  font:500 12px/22px "Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  padding:0 3px;
+  border:0;
+  border-radius:7px;
+  color:color-mix(in srgb,var(--blue) 84%,#528aff);
+  background:transparent;
+}
+.gt-sync .gt-missing {color:var(--amber);font-size:11px}
+.gt-sync .gt-pull {display:block;min-width:26px}
+.gt-sync :is(.gt-pull,.gt-ahead)::first-letter {font-size:14px;font-weight:600;margin-right:2px}
+.gt-sync .gt-pull:hover:not(:disabled) {background:color-mix(in srgb,var(--blue) 13%,transparent)}
+@container git-tree (max-width:215px) {
+  .gt-tracked .gt-note {display:none}
+  .ref-tree .gt-tracked .gt-leaf {--limit:var(--step)}
+}
+@container git-tree (max-width:164px) {
+  .gt-tracked .gt-leaf .gt-branch,.gt-tracked .gt-leaf .gt-star {display:none}
+  .gt-tracked .gt-sync > * {padding-inline:1px}
+}
 .git-tree .gt-empty {color:var(--muted);padding:10px 0;text-align:center}
 .git-tree [data-status=M] {color:var(--blue)}
 .git-tree :is([data-status=A],[data-status=C],[data-status="?"]) {color:var(--accent)}
@@ -124,7 +151,7 @@
   .ref-tree .gt-leaf .gt-note {padding-inline:3px}
 }
 @container git-tree (max-width:162px) {
-  .local-tree .gt-leaf:has(.gt-stage),.ref-tree .gt-leaf[aria-current] {
+  .local-tree .gt-leaf:has(.gt-stage),.ref-tree details > .gt-leaf[aria-current] {
     display:grid;
     grid-template-columns:17px minmax(0,1fr);
     grid-template-rows:17px 15px;
@@ -132,7 +159,7 @@
     height:38px;
     align-content:center;
   }
-  .local-tree .gt-stage,.ref-tree .gt-leaf[aria-current] .gt-note {
+  .local-tree .gt-stage,.ref-tree details > .gt-leaf[aria-current] .gt-note {
     grid-column:2;
     margin-left:0;
     padding:0;

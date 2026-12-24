@@ -144,7 +144,10 @@ test('标签、哈希、日期、作者、正则及目录可以组合筛选日�
   await write('另一个文件', '第三行')
   const last = await commit('修订其他内容', '2024-03-01T00:00:00')
   const hashes = async options => (await history(root, options)).map(c => c.hash)
-  assert.deepEqual((await status(root)).tags, [{name: 'v1', hash: first}, {name: '发行/v1', hash: first}])
+  assert.deepEqual((await status(root)).tags, [
+    {name:'v1',hash:first,object:first,subject:'新增 ABC'},
+    {name:'发行/v1',hash:first,object:(await run('rev-parse','refs/tags/发行/v1')).trim(),subject:'首个版本'}
+  ])
   assert.deepEqual(await hashes({branch: 'refs/tags/发行/v1'}), [first])
   assert.deepEqual(await hashes({branch: 'refs/tags/v1', search: last}), [])
   assert.deepEqual(await hashes({search: first.slice(0, 8).toUpperCase()}), [first])

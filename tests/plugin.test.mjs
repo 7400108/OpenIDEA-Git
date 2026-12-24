@@ -79,7 +79,7 @@ test('真实 MCP 允许暂存、提交、管理贮藏与切换分支，拒绝已
   const protocolVersion = '2025-06-18'
   const init = await rpc('initialize', {protocolVersion, capabilities: {}, clientInfo: {name: 'test', version: '1'}})
   assert.equal(init.protocolVersion, protocolVersion)
-  assert.equal(init.serverInfo.version,'1.1.0-preview.11')
+  assert.equal(init.serverInfo.version,'1.1.0-preview.13')
   assert.ok(init.capabilities.tools && init.capabilities.resources)
   send({method: 'notifications/initialized'})
   const {tools} = await rpc('tools/list')
@@ -94,25 +94,27 @@ test('真实 MCP 允许暂存、提交、管理贮藏与切换分支，拒绝已
   for (const name of ['git_read', 'git_action']) {
     assert.deepEqual(tools.find(tool => tool.name === name)._meta.ui.visibility, ['app'])
   }
-  assert.deepEqual(tools.find(t=>t.name==='git_read').inputSchema.properties.op.enum,['projects','status','history','detail','diff','source','stashDetail','stashDiff'])
+  assert.deepEqual(tools.find(t=>t.name==='git_read').inputSchema.properties.op.enum,['projects','status','history','detail','diff','source','stashDetail','stashDiff','comparison','revisionText','patchText','repositoryFiles','lineHistory'])
   const actionSchema=tools.find(t=>t.name==='git_action').inputSchema.properties.data.properties
-  assert.deepEqual(actionSchema.kind.enum,['switch','track','stage','unstage','hunk','previewCommit','commit','previewPaths','addPaths','unstagePaths','commitPaths','stashPaths','trackPaths','untrackPaths','apply','pop','drop'])
+  assert.deepEqual(actionSchema.kind.enum.slice(0,19),['switch','track','stage','unstage','hunk','previewCommit','commit','previewPaths','addPaths','unstagePaths','commitPaths','stashPaths','trackPaths','untrackPaths','apply','pop','drop','fetch','updateBranch'])
+  for(const kind of ['deleteBranch','createTag','deleteTag','resetCommit','revertCommit','cherryPick','interactiveRebase','mergeRef','pushBranch','applyFile','logPreference'])assert.ok(actionSchema.kind.enum.includes(kind), kind)
+  assert.equal(tools.find(t=>t.name==='git_action').annotations.openWorldHint,true)
   assert.deepEqual(actionSchema.group.enum,['tracked','untracked'])
   assert.equal(actionSchema.filter.type,'string')
   const uri = meta.ui.resourceUri
-  assert.equal(uri,'ui://openidea-git/panel-v11.html')
-  assert.equal(thread._meta.ui.resourceUri,'ui://openidea-git/thread-v8.html')
+  assert.equal(uri,'ui://openidea-git/panel-v13.html')
+  assert.equal(thread._meta.ui.resourceUri,'ui://openidea-git/thread-v10.html')
   const {contents: [page]} = await rpc('resources/read', {uri})
   assert.equal(page.uri, uri)
   assert.equal(page.mimeType, 'text/html;profile=mcp-app')
   assert.match(page.text, /ui\/initialize/)
-  for (const oldUri of [2,3,4,5,6,7,8,9,10].map(v=>`ui://openidea-git/panel-v${v}.html`)) {
+  for (const oldUri of [2,3,4,5,6,7,8,9,10,11,12].map(v=>`ui://openidea-git/panel-v${v}.html`)) {
     const {contents:[restored]} = await rpc('resources/read', {uri:oldUri})
     assert.equal(restored.uri, oldUri)
     assert.equal(restored.text, page.text)
   }
   const {contents:[threadPage]} = await rpc('resources/read', {uri:thread._meta.ui.resourceUri})
-  for (const oldUri of [1,2,3,4,5,6,7].map(v=>`ui://openidea-git/thread-v${v}.html`)) {
+  for (const oldUri of [1,2,3,4,5,6,7,8,9].map(v=>`ui://openidea-git/thread-v${v}.html`)) {
     const {contents:[restoredThread]} = await rpc('resources/read', {uri:oldUri})
     assert.equal(restoredThread.text,threadPage.text)
   }
@@ -154,7 +156,7 @@ test('真实 MCP 允许暂存、提交、管理贮藏与切换分支，拒绝已
   assert.equal(snapshot.conflictCount,0)
   assert.deepEqual(snapshot.files,[{path:file,x:'?',y:'?',conflict:false}])
   assert.deepEqual(snapshot.stashes,[])
-  assert.ok(!Object.hasOwn(snapshot,'remotes'))
+  assert.deepEqual(snapshot.remotes,['origin'])
   const panel = {workspace: a, root}
   const {commits} = await read('history', panel)
   assert.equal(commits[0].subject, '初始化甲')
@@ -178,7 +180,9 @@ test('真实 MCP 允许暂存、提交、管理贮藏与切换分支，拒绝已
   const change = (overrides = {}, args={}) => call('git_action', {
     op: 'action', ...panel, ...args, data: {kind:'switch',name:'codex/切换',hash:head,head,branch,...overrides}
   })
-  for (const kind of ['create','delete','ff','fetch','pull','push','shelve','stash']) {
+  await assert.rejects(change({kind:'fetch',remote:'不存在'}),/远端|远程/)
+  await assert.rejects(change({kind:'updateBranch',hash:''}),/提交 ID/)
+  for (const kind of ['create','delete','ff','pull','push','shelve','stash']) {
     await assert.rejects(change({kind,paths:[file]}),/不支持/)
   }
   assert.equal(git(a,'diff','--cached','--name-only'),'')

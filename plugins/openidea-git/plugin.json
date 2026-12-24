@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "openidea-git",
-  "version": "1.1.0-preview.11",
-  "description": "在 Codex 侧栏或会话中按目录提交本地更改、贮藏和恢复改动、查看日志、切换工作分支。",
+  "version": "1.1.0-preview.13",
+  "description": "在 Codex 侧栏或会话内管理 Git 更改、贮藏、分支、标签和提交历史。",
   "keywords": [
     "git",
     "openidea",
@@ -16,8 +16,8 @@
       "requires_local_executor": true,
       "interface": {
         "displayName": "OpenIDEA Git",
-        "shortDescription": "按目录提交或贮藏更改，浏览日志和切换分支",
-        "longDescription": "右键分组、目录或文件，加入版本控制、暂存、提交或贮藏。取消暂存后新文件仍在“更改”中。右键贮藏可弹出并删除、弹出并保留或单独删除。日志里右键切换分支，双击文件查看差异，按 F4 打开项目文件。使用本地 Git，无需启动网页服务。非官方插件。",
+        "shortDescription": "提交或贮藏更改，在日志中管理分支、标签与历史",
+        "longDescription": "右键文件或目录暂存、回滚、提交或贮藏。日志中右键分支可切换、更新、合并、变基或删除，右键提交可新建分支、打标签、比较、重置、回退或拣选。双击文件查看差异，按 F4 打开项目文件。使用本地 Git，无需启动网页服务。非官方插件。",
         "category": "Developer Tools",
         "composerIcon": "./.codex-plugin/icon.svg",
         "logo": "./.codex-plugin/icon.svg",

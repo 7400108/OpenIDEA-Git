@@ -35,6 +35,21 @@ async function fixture(t) {
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
+test('提交链接只在宿主支持时打开，拒绝其他站点与非 HTTPS 地址',async t=>{
+  const {openCommitLink,sent,respond}=await fixture(t)
+  const url='https://github.com/example/test/commit/'+'a'.repeat(40)
+  const opening=openCommitLink(url)
+  respond(sent[0],{result:{hostCapabilities:{openLinks:{}}}})
+  await tick()
+  assert.equal(sent[2].method,'ui/open-link')
+  assert.deepEqual(sent[2].params,{url})
+  respond(sent[2],{result:{}})
+  assert.equal(await opening,true)
+  assert.equal(await openCommitLink('https://github.com.example.invalid/path'),false)
+  assert.equal(await openCommitLink('file:///C:/example'),false)
+  assert.equal(sent.length,3)
+})
+
 test('宿主支持打开文件时只传实际绝对路径，错误不重复发送', async t=>{
   const {openProjectFile,sent,respond,listeners}=await fixture(t)
   const path='C:\\本地 仓库\\src\\文件 #1.js'

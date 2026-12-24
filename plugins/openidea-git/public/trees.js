@@ -44,10 +44,10 @@ const folder = name => ({ name, rank:2, dirs:new Map(), leaves:[], count:0 })
 
 // Keep separate lists for folders and leaves. A commit can replace a file
 // with a directory of the same name and both entries need to stay selectable.
-function group(title, items, leaf, {files=false,local=false,branch='',icon='folder'}={}) {
+function group(title, items, leaf, {files=false,local=false,branch='',icon='folder',flat=false}={}) {
   const root=folder(title)
   for (const item of items) {
-    const parts=item.path.split('/')
+    const parts=flat?[item.path]:item.path.split('/')
     const name=parts.pop()
     let node=root
     node.count++
@@ -81,23 +81,36 @@ function group(title, items, leaf, {files=false,local=false,branch='',icon='fold
   return render(root,title?0:-1)
 }
 
-export function refTree(branches, tags=[], scope='all', search='') {
+export function syncBadges(branch,ref) {
+  if(!branch?.upstream || branch.remote || !branch.upstreamRemote)return ''
+  const {name,upstream,ahead,behind}=branch
+  if(branch.upstreamMissing)return `<span class="gt-missing" title="找不到上游分支 ${esc(upstream)}">上游失效</span>`
+  if(!ahead && !behind)return ''
+  const pull=esc(`更新分支 ${name} · 落后 ${upstream} ${behind} 个提交（未更新）`)
+  const aheadLabel=esc(`${name} 有 ${ahead} 个提交未推送到 ${upstream}`)
+  return (behind>0?`<button class="gt-pull" data-do="update-branch" data-ref="${esc(ref)}" title="${pull}" aria-label="${pull}">↙${esc(behind)}</button>`:'')+
+    (ahead>0?`<span class="gt-ahead" title="${aheadLabel}" aria-label="${aheadLabel}">↗${esc(ahead)}</span>`:'')
+}
+
+export function refTree(branches, tags=[], scope='all', search='',flat=false) {
   const query=search.trim().toLowerCase()
   const matches=name=>name.toLowerCase().includes(query)
-  function leaf({name,ref,icon,current}, depth=0) {
+  function leaf({name,ref,icon,current,branch}, depth=0) {
     const active=scope===ref
     const text=ref===''?'<span class="gt-label">HEAD<span>（当前分支）</span></span>':label(name)
-    return `<button class="gt-leaf${active?' active':''}" data-do="log-ref" data-ref="${esc(ref)}" aria-pressed="${active}" style="--level:${depth}" title="${esc(ref && ref!=='all' ? ref : name)}"${current?' aria-current="true"':''}>`+
+    const button=`<button class="gt-leaf${active?' active':''}" data-do="log-ref" data-ref="${esc(ref)}" aria-pressed="${active}" style="--level:${depth}" title="${esc(ref && ref!=='all' ? ref : name)}"${current?' aria-current="true"':''}>`+
       glyph(icon)+text+(current?note('当前'):'')+'</button>'
+    const badges=syncBadges(branch,ref)
+    return badges?`<div class="gt-tracked">${button}<div class="gt-sync">${badges}</div></div>`:button
   }
   const local=[], remote=[], labels=[]
   for(const branch of branches) {
     const {name,current}=branch
     if(!matches(name)) continue
-    const main=/^(main|master)$/.test(branch.remote ? name.slice(name.indexOf('/')+1) : name)
+    const main=branch.favorite??/^(main|master)$/.test(branch.remote ? name.slice(name.indexOf('/')+1) : name)
     const ref=(branch.remote?'refs/remotes/':'refs/heads/')+name
     const list=branch.remote ? remote : local
-    list.push({path:name, ref, current, rank:current?0:main?1:3, icon:main&&!current?'star':'branch'})
+    list.push({path:name, ref, branch, current, rank:current?0:main?1:3, icon:main&&!current?'star':'branch'})
   }
   for(const tag of tags) {
     if(matches(tag.name)) labels.push({path:tag.name,ref:'refs/tags/'+tag.name,rank:3,icon:'tag'})
@@ -106,9 +119,9 @@ export function refTree(branches, tags=[], scope='all', search='') {
   const shortcuts=(matches(head)?leaf({name:head,ref:'',icon:'head'}):'')+
     (matches(all)?leaf({name:all,ref:'all',icon:'branch'}):'')
   let html=shortcuts ? `<div class="gt-shortcuts">${shortcuts}</div>` : ''
-  if(local.length)html+=group('本地',local,leaf,{icon:'local'})
-  if(remote.length)html+=group('远程',remote,leaf,{icon:'remote'})
-  if(labels.length)html+=group('标签',labels,leaf,{icon:'tag'})
+  if(local.length)html+=group('本地',local,leaf,{icon:'local',flat})
+  if(remote.length)html+=group('远程',remote,leaf,{icon:'remote',flat})
+  if(labels.length)html+=group('标签',labels,leaf,{icon:'tag',flat})
   return `<div class="git-tree ref-tree">${html||'<div class="gt-empty">没有匹配的分支或标签</div>'}</div>`
 }
 

@@ -1,12 +1,21 @@
+import { createLogActions } from './log-actions.js'
+import { createFileActions } from './file-actions.js'
 import { lanes } from './lanes.js'
 import { renderDiff } from './diff.js'
-import { invoke, onNavigate, openProjectFile } from './bridge.js'
-import { refTree, fileTree, changeRows } from './trees.js'
+import { invoke, onNavigate, openProjectFile, openCommitLink } from './bridge.js'
+import { refTree, fileTree, changeRows, syncBadges } from './trees.js'
 import { wireLayout } from './layout.js'
 
 const $ = id => document.getElementById(id)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch])
 const paths = {
+  trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  remote:'M7 17h11a4 4 0 0 0 0-8 6.5 6.5 0 0 0-12-1 4.5 4.5 0 0 0 1 9',
+  pick:'M11 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm10 1a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM7 11Q13 9 14 3l3 9m-3-9Q9 1 6 6q6 1 8-3Z',
+  merge:'M6 3v13M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0M18 16c0-6-12-3-12-10m9 13a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  rebase:'M4 19h4V9a5 5 0 0 1 5-5h7M16 1l4 3-4 4m-3 10h7m-4-4 4 4-4 4',
+  reset:'M3 5v6h6M4 10a8.5 8.5 0 1 1 .7 6M12 7v6l4 2',
+  star:'M12 2l3 6 7 1-5 5 1.2 7L12 18l-6.2 3L7 14 2 9l7-1Z',
   edits:'M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6 M10 11l8-8a2.12 2.12 0 1 1 3 3l-8 8-4 1z',
   calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M7 3v4m10-4v4M3 10h18',
   branch:'M6 3v12 M6 15c0-6 12-1 12-8 M3 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
@@ -16,6 +25,8 @@ const paths = {
   undo:'M3 11h12a6 6 0 0 1 6 6v2M9 5l-6 6 6 6',
   stash:'M3 3h18v5H3zM5 8v13h14V8M9 12h6',
   pop:'M4 12v8h16v-8M12 15V3m-5 5 5-5 5 5',
+  pull:'M20 4 5 19M5 9v10h10',
+  fetch:'M3 4v17h17M8 10v6h6M8 16l4-4m3-3 2-2m3-3 1-1',
   history:'M3 11a9 9 0 1 1 2 7 M3 4v7h6 M12 7v5l3 2',
   up:'M12 20V4m-6 6 6-6 6 6',down:'M12 4v16m-6-6 6 6 6-6',
   refresh:'M20 10a8 8 0 1 0-1 7 M20 4v6h-6',search:'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6',
@@ -42,6 +53,8 @@ const date = iso => new Date(iso).toLocaleString('zh-CN',{year:'numeric',month:'
 const disabled = test => test ? 'disabled' : ''
 let workspace='', manual=false, projectList=[], checking=false
 let pendingRoute, followFrom, state, filter='', scope='', fileFilter='', commits=[], detailFiles=[]
+const selectedCommits=new Set()
+let selectionAnchor=0
 let refSearch='', logFilters={}, detail, changeIndex=0, wrap, flatFiles=false
 let whitespace='none', highlightWords=true, fullContext=false, currentFile, previousSplit
 let logIndex=0, split=true, activeDiff, busy=false, toastTimer, viewId=0, diffId=0, queryId=0, delay
@@ -99,21 +112,26 @@ function header() {
     return
   }
   document.title=s.name+' · OpenIDEA Git'
+  const local=s.branches.find(b=>b.current)
+  const badges=tab==='history'&&local?syncBadges(local,refName(local)):''
   $('top').innerHTML=`${projectPicker()}
     ${btn('switch-branch',`<span class="cut">${esc(current())}</span>${icon('expand')}`,'branch','current',`title="切换分支 · 当前分支 ${esc(current())}" aria-label="切换分支，当前为 ${esc(current())}"`)}
+    ${badges?`<div class="gt-sync">${badges}</div>`:''}
     ${square('refresh','刷新仓库','refresh')}`
   const conflict=s.conflictCount
   $('notice').hidden=!s.operation && !conflict
-  $('notice').textContent=[s.operation && s.operation+' 进行中',conflict && conflict+' 个冲突文件','请在原仓库完成操作后刷新'].filter(Boolean).join(' · ')
+  $('notice').textContent=[s.operation && s.operation+' 进行中',conflict && conflict+' 个冲突文件'].filter(Boolean).join(' · ')
+  $('notice').insertAdjacentHTML('beforeend',logActions.banner(s))
 }
 function searchBox(placeholder) {
   return `<label class="search">${icon('search')}<input id="search" type="search" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(filter)}" maxlength="512"></label>`
 }
 function renderRefs(){
-  $('ref-tree').innerHTML=refTree(state.branches,state.tags||[],scope,refSearch)
-  for(const b of $('ref-tree').querySelectorAll('[data-ref^="refs/heads/"],[data-ref^="refs/remotes/"]')){
+  const branches=state.branches.map(b=>({...b,favorite:favorite(b)}))
+  $('ref-tree').innerHTML=refTree(branches,state.tags||[],scope,refSearch,flatBranches)
+  for(const b of $('ref-tree').querySelectorAll('[data-do="log-ref"]:not([data-ref="all"])')){
     b.setAttribute('aria-haspopup','menu')
-    b.title+='\n单击查看历史，右键切换分支'
+    b.title+='\n单击查看历史，右键管理分支或标签'
   }
 }
 function treeToggle(open,title,prefix){
@@ -124,17 +142,45 @@ function scopeName(){
   if(!scope)return 'HEAD · '+current()
   return scope.replace(/^refs\/(heads|remotes|tags)\//,'')
 }
+
+let flatBranches=false
+function favorite(b){
+  const key=refName(b)
+  if(state.unstarred?.includes(key))return false
+  return state.favorites?.includes(key)||/^(main|master)$/.test(b.remote?b.name.slice(b.name.indexOf('/')+1):b.name)
+}
+function updateRail(){
+  const rail=$('references').querySelector('.rail')
+  if(!rail)return
+  const t=logActions.context(scope)
+  const tools=logActions.controls(t)
+  const control=i=>{
+    const [key,title,icon,off]=tools[i]
+    return square(key,title,icon,`data-tool="ref" data-ref="${esc(t?.ref||'')}" ${disabled(off)}`)
+  }
+  const undo=logActions.canRestore(state.root)?square('restore-ref','恢复刚删除的本地分支或标签','undo'):''
+  rail.innerHTML=`${control(0)}${control(1)}${control(2)}${undo}
+    ${square('switch-selected','切换到选中的分支','branch',disabled(!scopeBranch()||scopeBranch().current))}
+    ${square('to-head','显示当前分支的提交','commit')}${control(3)}${control(4)}
+    <div role="separator"></div>
+    ${square('fetch','拉取远程分支（Fetch）','fetch',disabled(!state.remotes?.length))}
+    ${control(5)}${control(6)}
+    ${square('refresh','刷新分支和提交','refresh')}
+    <div role="separator"></div>
+    ${square('flat-branches',flatBranches?'按目录分组':'平铺分支',flatBranches?'tree':'list')}
+    ${treeToggle(true,'分支树','refs')}${treeToggle(false,'分支树','refs')}
+    ${square('bookmarks','查看提交书签','star',disabled(!state.bookmarks?.length))}`
+  showFetchState()
+}
 function refPanel(){
   $('references').innerHTML=`<div class="ref-search"><label class="search">${icon('search')}<input id="ref-search" type="search" aria-label="分支或标签" placeholder="分支或标签" maxlength="512" value="${esc(refSearch)}"></label>
     ${square('ref-drawer','隐藏分支树','left')}</div>
     <div class="scroll" id="ref-tree"></div>
-    <div class="rail">
-    ${square('switch-selected','切换到选中的分支','branch',disabled(!scopeBranch()||scopeBranch().current))}
-    ${square('to-head','显示当前分支的提交','commit')}
-    ${square('refresh','刷新分支和提交','refresh')}
-    <span class="flex"></span>${treeToggle(true,'分支树','refs')}${treeToggle(false,'分支树','refs')}</div>`
+    <div class="rail" role="toolbar" aria-label="分支操作"></div>`
   renderRefs()
+  updateRail()
 }
+
 function logTools(){
   const {author,since,until,regex,icase}=logFilters
   const chip=(key,name,text)=>btn('filter-'+key,`<span class="cut">${esc(text||name)}</span>${icon('expand')}`,'','plain filter-button'+(text?' chosen':''),`title="${esc(name+(text?' · '+text:''))}"`)
@@ -188,7 +234,7 @@ async function openDiff(f,hash,retainIndex=false) {
   try {
     const oldPath=tab!=='changes'||['R','C'].includes(f.staged?f.x:f.y)?f.oldPath:undefined
     const response=await api(tab==='stashes'?'stashDiff':'diff',{path:f.path,oldPath,
-      staged:f.staged,untracked:!!f.untracked,hash,whitespace,context:fullContext?100000:3})
+      staged:f.staged,untracked:!!f.untracked,hash,base:detail?.base,whitespace,context:fullContext?100000:3})
     if(id!==diffId)return
     activeDiff={f,hash,response,oldPath}
     drawDiff()
@@ -212,8 +258,8 @@ function drawDiff() {
   const index=files.indexOf(f)
   const base=detail.parents?.[0]
   const left=tab==='changes'?(f.staged?(state.head?short(state.head):'空版本'):['?','A'].includes(f.mark)?'空版本':'暂存区')
-    :base&&!f.untracked?short(base):'空版本'
-  const right=tab==='changes'?(f.staged?'暂存区':'当前版本'):tab==='stashes'?detail.ref:short(hash)
+    :detail.base?short(detail.base):base&&!f.untracked?short(base):'空版本'
+  const right=tab==='changes'?(f.staged?'暂存区':'当前版本'):tab==='stashes'?detail.ref:hash?short(hash):'工作区'
   $('diff-title').textContent=`${state.name} · ${f.path}（${left} ↔ ${right}）`
   const title=(rev,p,eol)=>`<span title="${esc(p)}"><code>${esc(rev)}</code><span dir="auto" class="cut">${esc(p)}</span>${eol?`<small class="badge">${esc(eol)}</small>`:''}</span>`
   const nav=(act,text,glyph,off)=>square(act,text,glyph,disabled(off))
@@ -250,7 +296,7 @@ async function openSource(){
   const id=diffId
   openingFile=true
   try {
-    const {path}=await api('source',{path:currentFile.path,hash:detail.hash,untracked:!!currentFile.untracked,stash:tab==='stashes'})
+    const {path}=await api('source',{path:currentFile.path,hash:detail.hash,base:detail.base,untracked:!!currentFile.untracked,stash:tab==='stashes'})
     if(id!==diffId||pendingRoute!==undefined||$('modal').open)return
     if(!await openProjectFile(path) && id===diffId && !$('modal').open){
       const answer=modal('打开项目文件',`<p>当前 Codex 未提供直接打开文件的功能。可复制路径，在项目中定位此文件。</p>
@@ -321,6 +367,18 @@ function showFiles(index){
   $('file-tree').innerHTML=flatFiles?detailFiles.map((f,i)=>btn('detail-file',fileLabel(f.path,f.untracked?'?':f.status),'','plain flat-file'+(index===i?' active':''),`data-i="${i}" title="${esc(f.path)}"`)).join(''):
     fileTree(detailFiles,state.name,index)
 }
+
+async function showComparison(base,hash){
+  document.body.classList.remove('refs-open')
+  document.body.classList.add('focused')
+  clearView()
+  const id=viewId
+  const info=await api('comparison',{base,hash})
+  if(viewId!==id)return
+  detailFiles=info.files
+  detail={...info,message:short(base)+' → '+(hash?short(hash):'工作区')}
+  return commitInfo(detail)
+}
 function commitInfo(d){
   const first=tab==='stashes'?0:Math.max(0,d.files.findIndex(f=>f.path===fileFilter||f.oldPath===fileFilter))
   $('intro').innerHTML=`<div class="file-tools">
@@ -329,12 +387,13 @@ function commitInfo(d){
     ${treeToggle(true,'目录','files')+treeToggle(false,'目录','files')}
     </div><div class="scroll" id="file-tree"></div>
     <section id="commit-info"><strong class="desc">${esc(d.message||'（无提交说明）')}</strong>
+      ${d.base?`<div class="compare-summary">${d.hash?`左侧独有 ${d.left} 个提交 · 右侧独有 ${d.right} 个提交`:'与已跟踪的本地文件比较'}${btn('exit-compare','返回提交详情','left','plain')}</div>`:`
       <div class="byline"><span class="avatar" aria-hidden="true">${esc(Array.from(d.author||'?')[0].toUpperCase())}</span>
         <div class="flex"><div class="cut" title="${esc(d.author)}">${esc(d.author)}</div>${d.email?`<div class="cut muted" title="${esc(d.email)}">${esc(d.email)}</div>`:''}</div>
       </div>
       <div class="commit-time">${icon('calendar')}${esc(date(d.date))}</div>
       <div class="commit-refs">${btn('copy',short(d.hash)+icon('copy'),'','hash plain',`data-hash="${d.hash}" title="复制提交 ID"`)}
-      ${tab==='stashes'?esc(d.ref):d.parents?.length?`<span>父提交</span>${d.parents.map(p=>btn('find-parent',short(p),'','hash plain',`data-hash="${p}" title="查看父提交"`)).join(' ')}`:''}</div></section>`
+      ${tab==='stashes'?esc(d.ref):d.parents?.length?`<span>父提交</span>${d.parents.map(p=>btn('find-parent',short(p),'','hash plain',`data-hash="${p}" title="查看父提交"`)).join(' ')}`:''}</div>`}</section>`
   showFiles(first)
   for(const action of $('intro').querySelectorAll('[data-do^="files-"]'))action.hidden=flatFiles
   if(!d.files.length)$('diff').innerHTML=empty('没有文件改动')
@@ -359,8 +418,33 @@ function logDate(iso) {
   const time=d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
   return (d.toDateString()===new Date().toDateString()?'今天':d.toLocaleDateString('zh-CN'))+' '+time
 }
+function selectCommits(button,range){
+  const index=Number(button.dataset.i)
+  if(range){
+    const first=Math.min(selectionAnchor,index),last=Math.max(selectionAnchor,index)
+    if(last-first>=50)return toast('一次最多选择 50 条提交')
+    selectedCommits.clear()
+    for(let i=first;i<=last;i++)selectedCommits.add(commits[i].hash)
+  }else{
+    if(!selectedCommits.size)selectedCommits.add(commits[logIndex].hash)
+    if(selectedCommits.has(button.dataset.hash))selectedCommits.delete(button.dataset.hash)
+    else if(selectedCommits.size>=50)return toast('一次最多选择 50 条提交')
+    else selectedCommits.add(button.dataset.hash)
+    selectionAnchor=index
+  }
+  if(selectedCommits.size<2){
+    const hash=selectedCommits.values().next().value||button.dataset.hash
+    return click($('list').querySelector('[data-do=log][data-hash="'+hash+'"]'))
+  }
+  for(const row of $('list').querySelectorAll('[data-do=log]')){
+    row.closest('.item').classList.toggle('multi-selected',selectedCommits.has(row.dataset.hash))
+    row.closest('.item').classList.remove('active')
+  }
+  toast('已选择 '+selectedCommits.size+' 条提交，右键查看可用操作')
+}
 async function historyList(more=false) {
   const q=++queryId, list=$('list')
+  if(!more){selectedCommits.clear();selectionAnchor=0}
   if(!more) { commits=[]; logIndex=0; clearView(); list.innerHTML=empty('正在读取历史…','','history') }
   let page
   try {
@@ -378,12 +462,16 @@ async function historyList(more=false) {
   const scroll=more?list.scrollTop:0
   list.innerHTML=commits.map((c,i)=>{
     const ref=c.refs?.replace('HEAD -> ','')
-    const message=`${graph[i]}${ref?`<span class="log-tag" title="${esc(c.refs)}">${icon('tag')}<span class="cut">${esc(ref)}</span></span>`:''}
+    const message=`${graph[i]}${state.bookmarks?.includes(c.hash)?'<span class="bookmarked" title="已加书签">★</span>':''}${ref?`<span class="log-tag" title="${esc(c.refs)}">${icon('tag')}<span class="cut">${esc(ref)}</span></span>`:''}
       <span class="subject cut flex">${esc(c.subject||'（无标题）')}</span>
       <span class="author cut">${esc(c.author)}</span><time class="cut">${esc(logDate(c.date))}</time>`
     const hint=esc([c.subject,c.refs,c.author+' · '+date(c.date),c.hash].filter(Boolean).join('\n'))
-    return `<div class="item history ${i===logIndex?'active':''} ${c.hash===state.head?'head':''}">${btn('log',message,'','entry',`data-i="${i}" title="${hint}"`)}</div>`
+    return `<div class="item history ${i===logIndex?'active':''} ${c.hash===state.head?'head':''}">${btn('log',message,'','entry',`aria-haspopup="menu" data-i="${i}" data-hash="${esc(c.hash)}" title="${hint}"`)}</div>`
   }).join('')||empty(state.head||state.branches.length?'没有匹配的提交':'尚无提交',scopeName(),'history')
+  if(selectedCommits.size>1)for(const row of list.querySelectorAll('[data-do=log]')){
+    row.closest('.item').classList.toggle('multi-selected',selectedCommits.has(row.dataset.hash))
+    row.closest('.item').classList.remove('active')
+  }
   if(page.length===100)list.insertAdjacentHTML('beforeend',btn('more','加载更早的提交','down','more'))
   list.scrollTop=scroll
   if(!more && commits.length)await showCommit(commits[0])
@@ -448,16 +536,19 @@ function localTree(){
   const hidden=new Set([...list.querySelectorAll('[data-group] > .local-files[hidden]')].map(d=>d.parentElement.dataset.group))
   const query=localFilter.trim().toLowerCase()
   detailFiles=changeRows(state.files.filter(f=>f.path.toLowerCase().includes(query)))
-  const groups=Object.entries(localGroups).map(([group,title])=>{
-    const files=detailFiles.filter(f=>f.group===group)
-    if(!files.length)return ''
+  const lists=state.changelists||[]
+  const assignments=new Map(lists.flatMap(l=>l.paths.map(path=>[path,l.name])))
+  for(const file of detailFiles)if(file.group==='tracked')file.list=assignments.get(file.path)||''
+  const groups=[['tracked',localGroups.tracked,''],...lists.map(l=>['list:'+l.name,l.name,l.name]),['untracked',localGroups.untracked]].map(([group,title,name])=>{
+    const files=detailFiles.filter(f=>f.list===name)
+    if(!files.length&&(!name||query))return ''
     const folded=hidden.has(group)
     const hint=group==='untracked'?'右键加入版本控制':'右键提交、暂存、取消暂存或贮藏'
     const attrs=`aria-haspopup="menu" aria-expanded="${!folded}" title="${hint}"`
-    const label=`<span>${title}</span><span class="group-count">${files.length} 个文件</span>`
-    return `<section data-group="${group}"><div class="group">
+    const label=`<span class="cut">${esc(title)}</span><span class="group-count">${files.length} 个文件${name&&state.activeList===name?' · 默认目标':''}</span>`
+    return `<section data-group="${esc(group)}"><div class="group">
       ${btn('group',label,folded?'right':'expand','plain flex',attrs)}
-      </div><div class="local-files" ${folded?'hidden':''}>${fileTree(files,state.name,-1,{local:true})}</div></section>`
+      </div><div class="local-files" ${folded?'hidden':''}>${files.length?fileTree(files,state.name,-1,{local:true}):''}</div></section>`
   }).join('')
   list.innerHTML=groups||empty(query?'没有匹配的文件':'工作区干净','','ok')
   for(const d of list.querySelectorAll('details')){
@@ -470,6 +561,8 @@ function showChanges(previous){
   $('tools').innerHTML=`<div class="row">
     <label class="search">${icon('search')}<input id="local-search" type="search" aria-label="筛选更改" placeholder="按文件名或路径筛选" value="${esc(localFilter)}"></label>
     ${treeToggle(true,'目录','files')}${treeToggle(false,'目录','files')}
+    ${square('list-create','新建更改列表','add')}
+    ${square('file-op-patch-apply','应用补丁','files')}
     ${btn('commit','提交'+(count?' ('+count+')':''),'commit','primary small',disabled(!count||state.operation||state.conflictCount)+` title="${title}"`)}</div>`
   return showLocalFiles(previous)
 }
@@ -504,7 +597,7 @@ async function changeHunk(hunk){
 async function confirmChanges(mode,files,target){
   const stash=mode==='stashPaths', rollback=mode==='untrackPaths'
   const verb=rollback?'回滚加入版本控制':stash?'贮藏':'提交'
-  const scope=target?(target.path||localGroups[target.group])+(target.filter?' · 已筛选':''):'整个暂存区'
+  const scope=target?(target.path||target.list||localGroups[target.group])+(target.filter?' · 已筛选':''):'整个暂存区'
   const key=JSON.stringify([draftKey(),mode,target])
   const tip=rollback?'将这些新文件移回「未跟踪的文件」，清除它们的暂存状态。磁盘文件和内容都会保留。'
     :stash?'保存列出的改动，然后从本地更改中移除。可以在「贮藏」中应用这条记录。'
@@ -541,7 +634,7 @@ async function commitChanges(){
   toast('已提交 '+files.length+' 个文件')
 }
 async function changePaths(mode,b){
-  const target={path:b.dataset.path,folder:b.dataset.folder==='true',group:b.dataset.scope,filter:localFilter.trim()}
+  const target={path:b.dataset.path,folder:b.dataset.folder==='true',group:b.dataset.scope,list:b.dataset.list,filter:localFilter.trim()}
   const {stamp,files}=await writeChange('previewPaths',{mode,...target})
   const direct=['trackPaths','addPaths','unstagePaths'].includes(mode)
   let answer
@@ -583,6 +676,7 @@ async function showLog(){
   refPanel()
   logTools()
   await historyList()
+  setTimeout(checkRemoteUpdates,0)
 }
 async function refresh(selection) {
   closeMenu()
@@ -668,13 +762,31 @@ function openMenu(button,x,y){
   closeMenu()
   const local=button.closest('[data-group]')
   const stash=button.dataset.do==='stash-detail'
-  const content=stash?stashMenu(button):local?pathMenu(button):branchMenu(button)
+
+  const commit=button.dataset.do==='log'
+  const file=button.dataset.do==='detail-file'
+  const tag=button.dataset.ref?.startsWith('refs/tags/')
+  let content
+  if(stash)content=stashMenu(button)
+  else if(local)content=pathMenu(button)
+  else if(file){
+    const f=detailFiles[Number(button.dataset.i)]
+    if(!detail?.hash||!f)return
+    content=logActions.fileMenu({name:f.path,path:f.path,deleted:f.status==='D',hash:detail.hash,type:'file'})
+  }else if(commit){
+    const row=commits.find(c=>c.hash===button.dataset.hash)
+    if(!row)return
+    const selected=selectedCommits.has(row.hash)?commits.filter(c=>selectedCommits.has(c.hash)):[]
+    content=logActions.menu(selected.length>1?{type:'multi',rows:selected}:{...row,type:'commit'})
+  }else content=logActions.menu(logActions.context(button.dataset.ref))
   if(!content)return
   menuTarget=button
   button.classList.add('menu-target')
-  menu.setAttribute('aria-label',stash?'贮藏操作':local?'本地更改操作':'分支操作')
+  menu.setAttribute('aria-label',stash?'贮藏操作':local?'本地更改操作':commit?'提交操作':file?'版本文件操作':tag?'标签操作':'分支操作')
+
   menu.innerHTML=content
   menu.hidden=false
+  menu.scrollTop=0
   const bounds=button.getBoundingClientRect()
   const left=x??bounds.left+20, top=y??bounds.bottom
   menu.style.left=Math.max(5,Math.min(left,innerWidth-menu.offsetWidth-5))+'px'
@@ -693,52 +805,189 @@ function stashMenu(button){
   return `<div class="menu-label cut">${esc(row.ref)} · ${esc(short(row.hash))}</div>`+
     item('pop')+item('apply')+'<div role="separator"></div>'+item('drop')
 }
-function branchMenu(button){
-  const ref=button.dataset.ref
-  const branch=state.branches.find(b=>refName(b)===ref)
-  if(!branch)return
-  const item=(key,label,glyph,inactive=false)=>btn(key,label,glyph,'plain',`role="menuitem" data-ref="${esc(ref)}" ${disabled(inactive)}`)
-  const tracked=branch.remote && state.branches.some(b=>!b.remote && b.upstream===branch.name)
-  const verb=branch.current?'已在当前分支':branch.remote&&!tracked?'跟踪并切换…':'切换到此分支…'
-  return `<div class="menu-label cut" title="${esc(branch.name)}">${esc(branch.name)}</div>
-    ${item('checkout-ref',verb,'branch',branch.current)}
-    ${item('history-ref','查看提交历史','history')}
-    ${item('copy-ref','复制分支名','copy')}`
+const remoteOf=b=>b.remote
+  ? state.remotes?.filter(name=>b.name.startsWith(name+'/')).sort((a,b)=>b.length-a.length)[0]
+  : b.upstreamRemote
+function updateTargets(b){
+  if(!b.remote)return b.upstreamRemote?[b]:[]
+  return state.branches.filter(local=>!local.remote&&local.upstreamRemote&&local.upstream===b.name)
 }
-function scopeRows({group,path,folder}){
-  return detailFiles.filter(f=>f.group===group&&(!path||(folder?f.path.startsWith(path+'/'):f.path===path)))
+
+// A background fetch only updates tracking refs. Leave the log selection,
+// open folders and diff alone when the selected history has not changed.
+let lastCheck, fetching
+function showFetchState(){
+  const button=$('references').querySelector('[data-do=fetch]')
+  if(!button)return
+  const loading=fetching?.root===state.root
+  const error=lastCheck?.root===state.root&&lastCheck.error
+  button.setAttribute('aria-busy',String(loading))
+  button.classList.toggle('fetch-error',!!error&&!loading)
+  button.title=button.disabled?'拉取远程分支 · 未配置远端':loading?'正在拉取远程分支…':error?`拉取远程分支失败，点击重试\n${error}`:'拉取远程分支（Fetch），保留本地分支和文件'
+}
+async function fetchRefs(snapshot,remotes){
+  const errors=[]
+  for(const remote of remotes){
+    if(state!==snapshot||pendingRoute!==undefined)break
+    try {await writeChange('fetch',{remote})}
+    catch(e){errors.push(`${remote} · ${e.message}`)}
+  }
+  return errors.join('\n')
+}
+async function fetchUpdates(ref,automatic=false){
+  if(!state?.remotes?.length)return refresh()
+  const snapshot=state
+  const branch=ref&&state.branches.find(b=>refName(b)===ref)
+  const remotes=branch?[remoteOf(branch)]:automatic?
+    [...new Set(state.branches.map(b=>b.upstreamRemote).filter(Boolean))]:state.remotes
+  if(!remotes.length)return
+  const root=snapshot.root
+  if(fetching){
+    if(automatic)return
+    const running=fetching
+    const error=await running.done
+    if(state!==snapshot||pendingRoute!==undefined)return
+    if(root===running.root&&remotes.every(remote=>running.remotes.includes(remote))){
+      await refresh()
+      toast(error||'已获取远程更新，本地分支保持不变',!!error)
+      return
+    }
+  }
+  const done=fetchRefs(snapshot,remotes)
+  fetching={root,remotes,done}
+  showFetchState()
+  const error=await done
+  fetching=null
+  lastCheck={root,time:Date.now(),error}
+  showFetchState()
+  if(state!==snapshot||pendingRoute!==undefined)return
+  if(!automatic){
+    await refresh()
+    toast(error||'已获取远程更新，本地分支保持不变',!!error)
+    return
+  }
+  await refreshTracking(snapshot)
+}
+async function refreshTracking(snapshot){
+  if(state!==snapshot||tab!=='history'||pendingRoute!==undefined||document.hidden)return
+  if(busy||menuTarget||$('full-diff').open){
+    setTimeout(()=>refreshTracking(snapshot).catch(e=>toast(e.message,true)),1000)
+    return
+  }
+  const next=await api('status')
+  if(state!==snapshot||pendingRoute!==undefined||tab!=='history'||next.head!==state.head||
+    next.branch!==state.branch||next.root!==snapshot.root||document.hidden)return
+  if(busy||menuTarget||$('full-diff').open)return refreshTracking(snapshot)
+  if(JSON.stringify(state.branches)===JSON.stringify(next.branches))return
+  const previous=scopeBranch()?.hash
+  state.branches=next.branches
+  header()
+  const tree=$('ref-tree')
+  const closed=new Set([...tree.querySelectorAll('details:not([open])')].map(d=>d.dataset.path))
+  const scroll=tree.scrollTop
+  renderRefs()
+  for(const folder of tree.querySelectorAll('details'))if(closed.has(folder.dataset.path))folder.open=false
+  tree.scrollTop=scroll
+  if(scope==='all'||previous!==scopeBranch()?.hash)await historyList()
+}
+function checkRemoteUpdates(){
+  if(!state?.remotes?.length||busy||fetching||tab!=='history'||document.hidden||menuTarget||
+    $('modal').open||$('full-diff').open||pendingRoute!==undefined)return
+  if(lastCheck?.root===state.root&&Date.now()-lastCheck.time<300000)return
+  fetchUpdates(null,true).catch(e=>toast(e.message,true))
+}
+async function updateBranch(ref){
+  const item=state.branches.find(b=>refName(b)===ref)
+  const targets=item&&updateTargets(item)
+  if(!targets?.length)return toast('未找到跟踪此上游的本地分支，请刷新分支列表',true)
+  const first=targets[0]
+  const local=targets.length===1?`<b>${esc(first.name)}</b>`:
+    `<select name="local" aria-label="要更新的本地分支">${targets.map(b=>`<option ${b.current?'selected':''} value="${esc(b.name)}">${esc(b.name)}${b.current?'（当前）':''}</option>`).join('')}</select>`
+  const counts=targets.length===1&&first.behind?`<small>上次检查时落后 ${first.behind} 个提交${first.ahead?'，本地与远程已分叉，无法直接快进':''}。</small>`:''
+  const answer=await modal('更新分支',`<div class="sync-branches"><span>从</span><b>${esc(first.upstream)}</b><span>更新到</span>${local}</div>
+    ${counts}<p>获取上游最新提交，仅允许快进。${targets.length>1?'不会切换当前分支。':first.current?'当前工作区会同步更新。':'不会切换分支或改动当前工作区。'}</p>`,'更新分支')
+  if(!answer)return
+  const target=targets.length===1?first:targets.find(b=>b.name===answer.local)
+  if(!target||pendingRoute!==undefined)return
+  if(fetching)await fetching.done
+  if(pendingRoute!==undefined)return
+  const {name,hash,upstream}=target
+  $('notice').textContent=`正在从 ${upstream} 更新 ${name}…`
+  $('notice').hidden=false
+  const result=await writeChange('updateBranch',{name,hash,upstream})
+  await refresh()
+  toast(result.updated?`${name} 已更新，拉取了 ${result.count} 个提交`:`${name} 已是最新，无需拉取`)
+}
+
+function scopeRows({group,path,folder,list}){
+  return detailFiles.filter(f=>f.group===group&&f.list===list&&(!path||(folder?f.path.startsWith(path+'/'):f.path===path)))
+}
+async function editList(key,b){
+  const source=b.dataset.list||''
+  const target=key.slice(5)
+  const title={create:'新建更改列表',rename:'重命名更改列表',delete:'删除更改列表',move:'移动到更改列表',active:'设置默认移动目标'}[target]
+  const data={target,name:source}
+  let body
+  if(target==='create'||target==='rename'){
+    body='<label>列表名称<input name="value" maxlength="100" required autofocus value="'+esc(target==='rename'?source:'')+'"></label>'
+  }else if(target==='move'){
+    const paths=scopeRows({group:'tracked',list:source,path:b.dataset.path,folder:b.dataset.folder==='true'}).map(f=>f.path)
+    const choices=['',...state.changelists.map(l=>l.name)].filter(n=>n!==source)
+    data.paths=paths
+    body='<label>移动 '+paths.length+' 个文件到<select name="value">'+choices.map(n=>'<option value="'+esc(n)+'" '+(n===state.activeList?'selected':'')+'>'+esc(n||'更改（默认列表）')+'</option>').join('')+'</select></label><div class="preview">'+esc(paths.join('\n'))+'</div>'
+  }else body='<strong>'+esc(source||'更改（默认列表）')+'</strong>'
+  const answer=await modal(title,body+'<small>'+(target==='delete'?'文件回到默认列表，磁盘内容和暂存状态都保留。':'列表按仓库和文件路径保存在本机，分组不改变 Git 状态。')+'</small>','确定',target==='delete')
+  if(!answer)return
+  if(target==='create'||target==='move')data.name=answer.value
+  if(target==='rename')data.message=answer.value
+  Object.assign(state,await writeChange('changeList',data))
+  showLocalFiles(currentFile)
+  toast('更改列表已更新')
 }
 function pathMenu(button){
-  const group=button.closest('[data-group]').dataset.group
+  const id=button.closest('[data-group]').dataset.group
+  const group=id==='untracked'?'untracked':'tracked'
+  const list=group==='tracked'?(id.startsWith('list:')?id.slice(5):''):undefined
   const heading=button.dataset.do==='group'
   const folder=heading||button.matches('summary')
   const path=heading?'':folder?button.parentElement.dataset.path:detailFiles[button.dataset.i]?.path
   if(path===undefined)return
-  const files=scopeRows({group,path,folder})
-  if(!files.length)return
-  if(!folder&&files[0].conflict)return btn('resolve-conflict','标记为已解决…','ok','plain',
-    `role="menuitem" data-i="${files[0].index}"`)
+  const files=scopeRows({group,path,folder,list})
   const item=(key,label,glyph,inactive=false)=>btn(key,label,glyph,'plain',
-    `role="menuitem" data-scope="${group}" data-path="${esc(path)}" data-folder="${folder}" ${disabled(inactive||state.operation||state.conflictCount)}`)
+    `role="menuitem" data-scope="${group}" ${list===undefined?'':'data-list="'+esc(list)+'"'} data-path="${esc(path)}" data-folder="${folder}" ${disabled(inactive||(!['file-op-ours','file-op-theirs'].includes(key)&&(state.operation||state.conflictCount)))}`)
+  const lists=item('list-create','新建更改列表…','add')+
+    (state.changelists?.length&&files.length?item('list-move','移动到更改列表…','folder'):'')+
+    (heading&&list!==state.activeList&&state.changelists?.length?item('list-active','设为默认移动目标…','star'):'')+
+    (heading&&list?item('list-rename','重命名列表…','edits')+item('list-delete','删除列表…','trash'):'')
+  if(!files.length)return heading&&list?lists:''
+  const more=fileActions.menu(files,item)
+  if(!folder&&files[0].conflict)return btn('resolve-conflict','标记为已解决…','ok','plain',
+    `role="menuitem" data-i="${files[0].index}"`)+more
   const line='<div role="separator"></div>'
   const commit=item('commit-paths','提交…','commit')
   const stash=item('stash-paths','贮藏…','stash',!state.head)
   const stage=item('add-paths','暂存','add',!files.some(f=>f.hasWork))
-  if(group==='untracked')return item('track-paths','加入版本控制','files')+stage+line+commit+stash
+  if(group==='untracked')return item('track-paths','加入版本控制','files')+stage+line+commit+stash+more
   const rollback=files.some(f=>f.x===' '&&f.y==='A'||f.x==='A'&&f.y===' ')
     ?item('untrack-paths','回滚加入版本控制…','undo'):''
-  return commit+line+stage+item('unstage-paths','取消暂存','minus',!files.some(f=>f.hasStaged))+rollback+line+stash
+  return commit+line+stage+item('unstage-paths','取消暂存','minus',!files.some(f=>f.hasStaged))+rollback+line+stash+more+line+lists
 }
 function menuButton(target){
   if(tab==='stashes')return target.closest('#list .item')?.querySelector('[data-do=stash-detail]')
-  const branch=target.closest('[data-do="log-ref"][aria-haspopup="menu"]')
+  const row=target.closest('[data-do="log"],[data-do="detail-file"]')
+  if(row&&tab==='history')return row
+  const branch=target.closest('[data-do="log-ref"][aria-haspopup="menu"]')||target.closest('.gt-tracked')?.querySelector('[data-do=log-ref]')
   if(branch)return branch
   if(tab!=='changes')return
   return target.closest('.group')?.querySelector('[data-do=group]')||target.closest('.local-files summary,[data-do=file]')||
     target.closest('.gt-local')?.querySelector('[data-do="file"]')
 }
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))closeMenu()},true)
-document.addEventListener('scroll',e=>{if(!menu.contains(e.target))closeMenu()},true)
+// Blurring a narrow search input scrolls its text after the menu has opened.
+// Only close when the actual row moves with its scrolling container.
+document.addEventListener('scroll',e=>{
+  if(menuTarget&&e.target.contains(menuTarget))closeMenu()
+},true)
 window.addEventListener('blur',()=>closeMenu())
 window.addEventListener('resize',()=>closeMenu())
 // One click only changes the log filter. A checkout always requires explicit confirmation.
@@ -807,7 +1056,7 @@ function pickRef(ref,button){
   document.body.classList.remove('refs-open','focused')
   if(button){
     selectRow($('ref-tree'),button)
-    $('references').querySelector('[data-do="switch-selected"]').disabled=!scopeBranch()||scopeBranch().current
+    updateRail()
   }else {
     refSearch=''
     refPanel()
@@ -863,14 +1112,19 @@ async function copyValue(text,label){
     await navigator.clipboard.writeText(text)
     toast('已复制'+label)
   } catch {
-    const done=modal('复制'+label,`<input autofocus readonly value="${esc(text)}" aria-label="${label}"><small>使用系统复制快捷键复制选中的内容。</small>`,'完成')
-    $('prompt').querySelector('input').select()
+    const done=modal('复制'+label,`<textarea autofocus readonly aria-label="${esc(label)}">${esc(text)}</textarea><small>使用系统复制快捷键复制选中的内容。</small>`,'完成')
+    $('prompt').querySelector('textarea').select()
     await done
   }
 }
 
 async function click(b) {
   const key=b.dataset.do, i=Number(b.dataset.i)
+  if(key.startsWith('list-'))return editList(key,b)
+  if(key.startsWith('file-op-')){
+    const files=key==='file-op-patch-apply'?[]:scopeRows({path:b.dataset.path,folder:b.dataset.folder==='true',group:b.dataset.scope,list:b.dataset.list})
+    return fileActions.run(key,files)
+  }
   if(/^(refs|files)-(open|close)$/.test(key))return toggleTree(key.split('-')[0],key.endsWith('-open'))
   switch(key){
     case 'changes':case 'stashes':case 'history':
@@ -907,10 +1161,14 @@ async function click(b) {
       document.body.classList.add('focused')
       if(detail?.hash===state.stashes[i].hash&&detail.ref===state.stashes[i].ref)return
       return showStash(state.stashes[i])
+    case 'exit-compare':return commits[logIndex]?showCommit(commits[logIndex]):historyList()
+    case 'flat-branches':flatBranches=!flatBranches;renderRefs();return updateRail()
     case 'log-ref':return pickRef(b.dataset.ref,b)
     case 'checkout-ref':return switchBranch(b.dataset.ref)
+    case 'fetch':return fetchUpdates(b.dataset.ref)
+    case 'update-branch':return updateBranch(b.dataset.ref)
     case 'history-ref':return pickRef(b.dataset.ref)
-    case 'copy-ref':return copyValue(b.dataset.ref.replace(/^refs\/(heads|remotes)\//,''),'分支名')
+    case 'copy-ref':return copyValue(b.dataset.ref.replace(/^refs\/(heads|remotes|tags)\//,''),b.dataset.ref.startsWith('refs/tags/')?'标签名':'分支名')
     case 'ref-drawer':
       document.body.classList.toggle(innerWidth>=1040?'refs-hidden':'refs-open')
       return
@@ -946,9 +1204,12 @@ async function click(b) {
       fullContext=!fullContext
       return openDiff(activeDiff.f,activeDiff.hash,true)
     case 'back': document.body.classList.remove('focused');return
-    case 'refresh': return refresh()
+    case 'refresh':return refresh()
     case 'project': return chooseProject()
     case 'log':
+      selectedCommits.clear()
+      selectionAnchor=i
+      for(const row of $('list').querySelectorAll('.multi-selected'))row.classList.remove('multi-selected')
       logIndex=i
       selectRow($('list'),b)
       document.body.classList.add('focused')
@@ -968,6 +1229,7 @@ async function click(b) {
       tab='history'
       return showView()
     case 'split': case 'unified':split=key==='split';redrawDiff();return
+    default:return logActions.run(key,b.dataset.tool==='ref'?logActions.context(b.dataset.ref):undefined)
   }
 }
 async function perform(task) {
@@ -990,6 +1252,15 @@ async function perform(task) {
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-do]')
+  if(menu.contains(e.target)&&['extra-actions','back-actions'].includes(b?.dataset.do)){
+    const rect=menu.getBoundingClientRect()
+    menu.innerHTML=logActions.menu(logActions.target(),b.dataset.do==='extra-actions')
+    menu.style.left=Math.max(5,Math.min(rect.left,innerWidth-menu.offsetWidth-5))+'px'
+    menu.style.top=Math.max(5,Math.min(rect.top,innerHeight-menu.offsetHeight-5))+'px'
+    menu.scrollTop=0
+    menu.querySelector('button:enabled')?.focus({preventScroll:true})
+    return
+  }
   if(menu.contains(e.target))closeMenu(true)
   if(document.body.classList.contains('refs-open') && !e.target.closest('#references,[data-do="ref-drawer"]'))document.body.classList.remove('refs-open')
   if(!b || b.disabled)return
@@ -998,6 +1269,7 @@ document.addEventListener('click',e=>{
   if(busy)return
   if(b.dataset.do==='open-source')return openSource()
   clearTimeout(delay)
+  if(b.dataset.do==='log'&&(e.ctrlKey||e.metaKey||e.shiftKey))return Promise.resolve(selectCommits(b,e.shiftKey)).catch(err=>toast(err.message,true))
   if(['detail-file','file','log','log-ref','stash-menu','next-file','prev-file','zoom-diff','ref-drawer','context','prev-change','next-change'].includes(b.dataset.do)){
     return click(b).catch(e=>toast(e.message,true))
   }
@@ -1095,6 +1367,29 @@ document.addEventListener('keydown',e=>{
     if(next){e.preventDefault();next.focus();next.click()}
   }
 })
+
+const fileActions=createFileActions({api,writeChange,modal,esc,toast,refresh,copyValue,getState:()=>state})
+const logActions=createLogActions({
+  get:()=>({state,commits,scope,fileFilter}),api,writeChange,modal,esc,short,toast,btn,refresh,copyValue,refName,remoteOf,updateTargets,openCommitLink,
+  showComparison,goTo:jumpToCommit,switchBranch,renderTools:updateRail,favorite,
+  changing:()=>pendingRoute!==undefined,
+  resetView(ref){scope=ref;fileFilter=filter=refSearch='';logFilters={}},
+  fileLog(path){fileFilter=path;filter='';logFilters={};return showLog()},
+  async preference(group,ref){
+    const b=state.branches.find(row=>refName(row)===ref)
+    const value=group==='favorites'?!favorite(b):!state.bookmarks?.includes(ref)
+    const updated=await writeChange('logPreference',{target:group,ref,enabled:value})
+    Object.assign(state,updated)
+    renderRefs()
+    updateRail()
+    if(group==='bookmarks'){
+      const button=[...$('list').querySelectorAll('[data-do=log]')].find(el=>el.dataset.hash===ref)
+      if(value)button?.querySelector('.subject')?.insertAdjacentHTML('beforebegin','<span class="bookmarked" title="已加书签">★</span>')
+      else button?.querySelector('.bookmarked')?.remove()
+    }
+    toast((value?'已添加':'已取消')+(group==='favorites'?'收藏':'书签'))
+  }
+})
 wireLayout()
 onNavigate(url=>{
   if(typeof url!=='string')return
@@ -1110,3 +1405,5 @@ perform(async () => {
 window.addEventListener('focus',followProject)
 document.addEventListener('visibilitychange',followProject)
 setInterval(followProject,4000)
+setInterval(checkRemoteUpdates,15000)
+document.addEventListener('visibilitychange',checkRemoteUpdates)

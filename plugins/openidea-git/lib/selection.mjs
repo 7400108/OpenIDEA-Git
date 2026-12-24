@@ -5,6 +5,7 @@ import { git, checkPath } from './git.mjs'
 import { checkWorkFile } from './read.mjs'
 import { commitPaths } from './commit-paths.mjs'
 import { stashPaths } from './stash-paths.mjs'
+import { preferences } from './preferences.mjs'
 
 export const pathActions = ['addPaths','unstagePaths','commitPaths','stashPaths','trackPaths','untrackPaths']
 export const pathGroups = ['tracked','untracked']
@@ -40,7 +41,7 @@ async function verifyAdditions(root, selected, index) {
 export async function selectedAction(root, state, data) {
   const preview = data.kind === 'previewPaths'
   const mode = preview ? data.mode : data.kind
-  const {group, filter = '', folder} = data
+  const {group, filter = '', folder, list} = data
   if (!pathActions.includes(mode) || typeof folder !== 'boolean') throw new Error('请选择文件或目录')
   if (group !== undefined && !pathGroups.includes(group)) throw new Error('更改分组无效')
   if (mode === 'trackPaths' && group !== 'untracked') throw new Error('请选择未跟踪的文件')
@@ -49,9 +50,21 @@ export async function selectedAction(root, state, data) {
   const target = group && folder && data.path === '' ? '' : checkPath(data.path)
   const query = filter.trim().toLowerCase()
   if (mode === 'stashPaths' && !state.head) throw new Error('首次提交前还不能创建贮藏')
+  // Re-read membership for both preview and execution. An omitted list preserves
+  // the legacy all-tracked scope, whereas '' selects only unassigned changes.
+  let inList = () => true
+  if (list !== undefined) {
+    if (group !== 'tracked' || typeof list !== 'string') throw new Error('更改列表参数无效')
+    const {changelists} = await preferences(root)
+    const chosen = changelists.find(item => item.name === list)
+    if (list && !chosen) throw new Error('更改列表不存在，请刷新后重试')
+    const members = new Set(chosen ? chosen.paths : changelists.flatMap(item => item.paths))
+    inList = path => members.has(path) === Boolean(chosen)
+  }
   const matches = name => !target || (folder ? name.startsWith(target + '/') : name === target)
   const selected = state.files.filter(f => {
     if (group && (f.x === '?') !== (group === 'untracked')) return false
+    if (!inList(f.path)) return false
     if (!matches(f.path) || !f.path.toLowerCase().includes(query)) return false
     if (mode === 'addPaths') return f.y !== ' '
     if (mode === 'unstagePaths') return f.x !== ' ' && f.x !== '?'
@@ -72,6 +85,10 @@ export async function selectedAction(root, state, data) {
       if (folder && !matches(f.oldPath)) throw new Error('包含跨目录改名，请单独右键该文件处理')
       paths.add(checkPath(f.oldPath))
     }
+  }
+  if (list !== undefined && state.files.some(f => f.x !== '?' && !inList(f.path) &&
+    (paths.has(f.path) || ((f.x === 'R' || f.y === 'R') && paths.has(f.oldPath))))) {
+    throw new Error('改名涉及其他更改列表，请先核对所选文件')
   }
   // An index deletion and an untracked replacement can share a name. Git
   // cannot write the latter without also replacing the former in the index.
@@ -95,7 +112,7 @@ export async function selectedAction(root, state, data) {
   const index = await git(root, ['diff','--cached','--raw','--no-renames','--no-abbrev','-z','--',...(target?[target]:[])])
   if (mode === 'untrackPaths') await verifyAdditions(root,selected,index)
   const stamp = createHash('sha256').update(JSON.stringify([
-    root,state.branch,state.head,mode,target,folder,group,query,selected,stats,index
+    root,state.branch,state.head,mode,target,folder,group,list,query,selected,stats,index
   ])).digest('hex')
   if (preview) return {stamp, files:selected.map(f=>f.oldPath && paths.has(f.oldPath)?f.oldPath+' → '+f.path:f.path)}
   if (stamp !== data.stamp) throw new Error('所选范围的改动已变化，请重新确认')

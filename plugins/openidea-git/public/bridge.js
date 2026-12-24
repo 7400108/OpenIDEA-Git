@@ -1,4 +1,4 @@
-let ready, sequence = 0, route, canOpenFiles = false
+let ready, sequence = 0, route, canOpenFiles = false, canOpenLinks = false
 
 // A desktop deep link can either create this panel or navigate an existing one.
 export function onNavigate(callback) {
@@ -45,11 +45,12 @@ async function initialize() {
   if (window.parent === window) throw new Error('请从 Codex 侧边栏或会话面板打开 OpenIDEA Git。')
   const host = await request('ui/initialize', {
     protocolVersion: '2026-01-26',
-    appInfo: { name: 'OpenIDEA Git', version: '1.1.0-preview.11' },
+    appInfo: { name: 'OpenIDEA Git', version: '1.1.0-preview.13' },
     appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }
   }, 15000)
   if (!host || typeof host !== 'object') throw new Error('Codex 面板初始化响应无效')
   canOpenFiles = !!host.hostCapabilities?.experimental?.['openai/files']
+  canOpenLinks = !!host.hostCapabilities?.openLinks
   route?.(host.hostContext?.['openai/deepLink']?.url)
   send({ method: 'ui/notifications/initialized', params: {} })
 }
@@ -57,6 +58,13 @@ async function initialize() {
 function connect() {
   // Concurrent initial reads must wait for the same handshake. Never replay tool calls.
   return ready ??= initialize().catch(error => { ready = undefined; throw error })
+}
+
+export async function openCommitLink(url) {
+  await connect()
+  if(!canOpenLinks || !/^https:\/\/(github\.com|gitlab\.com|gitee\.com|bitbucket\.org)\//.test(url))return false
+  const reply=await request('ui/open-link',{url},15000)
+  return !reply?.isError
 }
 
 export async function openProjectFile(path) {

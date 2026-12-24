@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import { checkHash, checkPath, git } from './git.mjs'
+import { checkHash, checkPath, git, reachableCommit } from './git.mjs'
 
 const plain = ['--no-show-signature', '--no-notes']
 const patchOptions = ['--no-ext-diff', '--no-textconv', '--find-renames', '--submodule=short']
@@ -18,7 +18,17 @@ function operation(dir) {
     ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert'],
     ['BISECT_START', 'bisect']
   ]
-  return markers.find(([marker]) => existsSync(join(dir, marker)))?.[1] ?? ''
+  const active=markers.find(([marker]) => existsSync(join(dir, marker)))?.[1]
+  if(active)return active
+  const todo=join(dir,'sequencer','todo')
+  if(existsSync(todo)){
+    try{
+      const next=readFileSync(todo,'utf8').trimStart()
+      if(next.startsWith('pick '))return 'cherry-pick'
+      if(next.startsWith('revert '))return 'revert'
+    }catch(e){if(e.code!=='ENOENT')throw e}
+  }
+  return ''
 }
 
 function porcelain(text) {
@@ -59,24 +69,38 @@ async function listStashes(root) {
   })
 }
 
+// Git computes all local branches' tracking counts in one pass (LC_ALL=C).
+const refFormat = ['%(refname)', '%(HEAD)', '%(upstream)', '%(objectname)', '%(subject)', '%(symref)',
+  '%(*objectname)', '%(upstream:track,nobracket)', '%(upstream:remotename)', '%(upstream:remoteref)',
+  '%(if)%(worktreepath)%(then)1%(end)'].join('%00')
+
 export async function status(root) {
   const [state, refs, remotes, stashes, gitDir] = await Promise.all([
     git(root, ['status', '--porcelain=v2', '-z', '--branch', '--ahead-behind', '--renames', '-uall']),
-    git(root, ['for-each-ref', '--format=%(refname)%00%(HEAD)%00%(upstream:short)%00%(objectname)%00%(subject)%00%(symref)%00%(*objectname)', 'refs/heads', 'refs/remotes', 'refs/tags']),
+    git(root, ['for-each-ref', '--format=' + refFormat, 'refs/heads', 'refs/remotes', 'refs/tags']),
     git(root, ['remote']),
     listStashes(root),
     git(root, ['rev-parse', '--absolute-git-dir'])
   ])
   const branches = [], tags = []
   for (const line of lines(refs)) {
-    const [ref, head, upstream, hash, subject, symref, target] = line.split('\0')
+    const [ref, head, upstreamRef, hash, subject, symref, target, track, remoteName, source, occupied] = line.split('\0')
     if (symref) continue
     if (ref.startsWith('refs/tags/')) {
-      tags.push({name: ref.slice('refs/tags/'.length), hash: target || hash})
+      tags.push({name: ref.slice('refs/tags/'.length), hash: target || hash, object:hash, subject})
       continue
     }
     const name = ref.replace(/^refs\/(heads|remotes)\//, '')
-    branches.push({name, current: head === '*', remote: ref.startsWith('refs/remotes/'), upstream, hash, subject})
+    const remote = ref.startsWith('refs/remotes/')
+    const upstream = upstreamRef.replace(/^refs\/(heads|remotes)\//, '')
+    const branch = {name, current: head === '*', remote, upstream, hash, subject}
+    if (!remote) Object.assign(branch, {
+      ahead: Number(/ahead (\d+)/.exec(track)?.[1] || 0),
+      behind: Number(/behind (\d+)/.exec(track)?.[1] || 0),
+      upstreamRemote: upstreamRef.startsWith('refs/remotes/') ? remoteName : '',
+      upstreamSource: source, upstreamMissing: track === 'gone', inWorktree: occupied === '1'
+    })
+    branches.push(branch)
   }
   return {...porcelain(state), branches, tags, remotes: lines(remotes), stashes, operation: operation(gitDir.trimEnd())}
 }
@@ -167,6 +191,10 @@ export async function history(root, {
 
 async function changedFiles(root, commit) {
   const changes = await git(root, [...show, '--name-status', '-z', commit, '--'])
+  return parseChanges(changes)
+}
+
+function parseChanges(changes) {
   const records = changes.split('\0')
   const files = []
   for (let i = 0; i < records.length - 1;) {
@@ -175,6 +203,16 @@ async function changedFiles(root, commit) {
     files.push({path: records[i++], status, ...(oldPath ? {oldPath} : {})})
   }
   return files
+}
+
+async function checkComparison(root,base,hash){
+  await Promise.all([reachableCommit(root,base),hash&&hash!==base&&reachableCommit(root,hash)])
+}
+
+export async function filesBetween(root, base, hash) {
+  await checkComparison(root,base,hash)
+  const revisions = [checkHash(base), ...(hash ? [checkHash(hash)] : [])]
+  return parseChanges(await git(root, ['diff', ...patchOptions, '--name-status', '-z', ...revisions, '--']))
 }
 
 export async function detail(root, {hash}) {
@@ -232,7 +270,7 @@ export async function checkWorkFile(root, path) {
   return true
 }
 
-export async function source(root, {path, hash = '', stash = false, untracked}, workspace = root) {
+export async function source(root, {path, hash = '', base = '', stash = false, untracked}, workspace = root) {
   const name = checkPath(path)
   if (process.platform === 'win32' && name.split('/').some(part =>
     /[\\:]|[ .]$/.test(part) || /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(part))) {
@@ -241,8 +279,8 @@ export async function source(root, {path, hash = '', stash = false, untracked}, 
   if (stash) {
     const file = await stashFile(root, {hash, path, untracked})
     if (file.status === 'D') throw new Error('该文件已在所选贮藏中删除')
-  } else if (hash !== '') {
-    const files = await changedFiles(root, checkHash(hash) + '^{commit}')
+  } else if (hash !== '' || base !== '') {
+    const files = base ? await filesBetween(root,base,hash) : await changedFiles(root, checkHash(hash) + '^{commit}')
     const change = files.find(file => file.path === name)
     if (!change) throw new Error('该文件不属于所选提交的改动')
     if (change.status === 'D') throw new Error('该文件已在所选提交中删除')
@@ -297,7 +335,7 @@ async function hunkId(root, path, staged, patch) {
 
 const spaces = new Map([['none', []], ['space', ['-b']], ['all', ['-w']], ['eol', ['--ignore-space-at-eol']]])
 
-export async function diff(root, {path, staged = false, hash = '', oldPath = '', whitespace = 'none', context = 3}) {
+export async function diff(root, {path, staged = false, hash = '', base = '', oldPath = '', whitespace = 'none', context = 3}) {
   checkPath(path)
   if (typeof staged !== 'boolean') throw new Error('暂存区参数无效')
   if (!spaces.has(whitespace) || ![3, 100000].includes(context)) throw new Error('差异显示参数无效')
@@ -305,7 +343,11 @@ export async function diff(root, {path, staged = false, hash = '', oldPath = '',
   const paths = oldPath !== '' ? [checkPath(oldPath), path] : [path]
   let args, allow = [0]
   let leftEol = '', rightEol = '', canStage = false
-  if (hash !== '') {
+  if (base !== '') {
+    await checkComparison(root,base,hash)
+    if (!hash) for (const name of paths) await checkWorkFile(root,name)
+    args = ['diff', ...patchOptions, ...options, checkHash(base), ...(hash ? [checkHash(hash)] : []), '--', ...paths]
+  } else if (hash !== '') {
     args = [...show, ...options, checkHash(hash) + '^{commit}', '--', ...paths]
   } else {
     if (oldPath && !staged) await checkWorkFile(root, oldPath)
